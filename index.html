@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; font-src 'self' blob: data:; connect-src 'self' blob: data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ארגז כלים</title>
+<meta name="theme-color" content="#111113">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="ארגז כלים">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <div id="home" class="sheet"></div>
+  <div id="make" class="sheet" hidden></div>
+  <div id="view" class="sheet" hidden></div>
+  <div id="settings" class="sheet" hidden></div>
+  <dialog id="ask"></dialog>
+  <div id="note" role="status" aria-live="polite" hidden></div>
+</div>
+<input id="file" type="file" multiple hidden>
+<input id="cam" type="file" accept="image/*" capture="environment" hidden>
+<script src="old.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

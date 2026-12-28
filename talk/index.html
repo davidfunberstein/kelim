@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>תמלול</title>
+<meta name="theme-color" content="#111113">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="תמלול מקומי">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="icon" href="../icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <div id="home" class="sheet"></div>
+  <div id="rec" class="sheet" hidden>
+    <header id="head"></header>
+    <main id="text" class="scroll"></main>
+    <button id="jump" class="main" data-do="jump" hidden>אל המילה המושמעת</button>
+    <section id="dock" class="dock" aria-label="נגן ובדיקה"></section>
+  </div>
+  <div id="settings" class="sheet" hidden></div>
+  <dialog id="ask"></dialog>
+  <div id="note" role="status" aria-live="polite" hidden></div>
+</div>
+<input id="file" type="file" multiple hidden>
+<audio id="audio" preload="metadata" playsinline></audio>
+<script src="lib/ogg-opus-decoder.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
