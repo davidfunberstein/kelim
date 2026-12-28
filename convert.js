@@ -170,6 +170,12 @@ export async function cut(bytes, name, spec) {
   const d = await PDFLib.PDFDocument.create(); (await d.copyPages(src, l)).forEach((p) => d.addPage(p));
   return new File([await d.save()], `${base(name)} ${/^\d+$/.test(spec.trim()) ? 'עמוד' : 'עמודים'} ${spec.trim().replace(/[,\s]+/g, ' ')}.pdf`, { type: MIME.pdf });
 }
+/** The pages in the order of the list, some of them turned. */
+export async function arrange(bytes, list) {
+  const src = await PDFLib.PDFDocument.load(bytes), d = await PDFLib.PDFDocument.create(), l = await d.copyPages(src, list.map((x) => x.n - 1));
+  l.forEach((p, i) => { if (list[i].r) p.setRotation(PDFLib.degrees((p.getRotation().angle + list[i].r) % 360)); d.addPage(p); });
+  return d.save();
+}
 /** How big pictures become in each format: the first one is really made. */
 export async function pictureSizes(files, to) {
   const f = files[0], c = await canvasOf(f, 8000), r = {}, all = files.reduce((n, x) => n + x.size, 0); if (f.size > 4e7) return r;

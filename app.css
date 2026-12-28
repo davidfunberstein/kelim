@@ -279,3 +279,11 @@ dialog::backdrop{background:#0009}
 .wrap{grid-template-columns:minmax(0,1fr)}bdi.val{flex:none;max-width:none;white-space:nowrap}
 .entry{flex:none;display:flex;align-items:center;gap:12px;margin:4px 16px 12px;padding:0 10px 0 14px;min-height:58px;background:var(--panel);border-radius:12px;font-size:17px;font-weight:500;text-align:right}.entry span:nth-of-type(2){flex:1}.entry>svg{color:#5A5A5F}
 .acts{display:flex}
+/* editing pages */
+.edit .sheetlet{opacity:1}.turned{display:grid;place-items:center;width:100%;height:100%}.sheetlet img{max-width:100%;max-height:100%;display:block}
+.ehint{padding:2px 20px 12px;text-align:center;min-height:32px}
+.edit:has(>button:only-child){grid-template-columns:minmax(0,240px);justify-content:center}
+.etools{flex:none;display:flex;justify-content:space-around;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
+.etools button{flex:1;display:grid;justify-items:center;gap:2px;padding:7px 0;background:none;color:var(--accent);font-size:12px;line-height:16px;font-weight:400;min-height:54px}
+.etools button:disabled{color:#5A5A5F}.etools [data-p=del]:not(:disabled){color:#FF6961}
+.zoomed{position:absolute;inset:0;z-index:4;background:#000;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}.zin{flex:1;overflow:auto;touch-action:pan-x pan-y pinch-zoom}.zin canvas{display:block;width:100%;height:auto;background:#fff}

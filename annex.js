@@ -1,7 +1,8 @@
 // A pleading with its annexes: a cover, the pleading, an index and the annexes, numbered and joined into one PDF.
 // This file is the screens and what is kept; the PDF itself is made by lib/annex.js, which is loaded only when it is needed.
-import { kindOf, asPdf } from './convert.js';
-import { pickPages, words } from './pick-pages.js';
+import { kindOf, asPdf, arrange, range } from './convert.js';
+import { words } from './pick-pages.js';
+import { editPages } from './edit-pages.js';
 import { bitmap } from './img.js';
 const $ = (i) => document.getElementById(i), uid = () => crypto.randomUUID(), wait = (t) => new Promise((r) => setTimeout(r, t));
 let A, p = null, at = null, making = null, reading = '', saving, api;
@@ -17,7 +18,7 @@ export const list = async () => (await all()).map((x) => ({ id: x.id, title: x.t
 async function save() { clearTimeout(saving); saving = 0; if (p) { p.at = Date.now(); const q = structuredClone(p); await tx('projects', 'readwrite', (t) => t.objectStore('projects').put(q)).catch(() => note('אין מקום לשמור בטלפון')); } }
 const soon = () => { clearTimeout(saving); saving = setTimeout(save, 400); };
 /** Files that no project uses any more are deleted. */
-async function sweep() { const used = new Set((await all()).flatMap((x) => [x.main, ...x.annexes].flatMap((a) => a.files.map((f) => f.id)))); await tx('files', 'readwrite', (t) => { const s = t.objectStore('files'), q = s.getAllKeys(); q.onsuccess = () => q.result.forEach((k) => used.has(k) || s.delete(k)); }); }
+async function sweep() { const used = new Set((await all()).flatMap((x) => [x.main, ...x.annexes].flatMap((a) => a.files.flatMap((f) => [f.id, f.src])))); await tx('files', 'readwrite', (t) => { const s = t.objectStore('files'), q = s.getAllKeys(); q.onsuccess = () => q.result.forEach((k) => used.has(k) || s.delete(k)); }); }
 export async function remove(id) { await tx('projects', 'readwrite', (t) => t.objectStore('projects').delete(id)); if (p && p.id === id) { clearTimeout(saving); saving = 0; p = null; } await sweep(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && saving) save(); });
 
@@ -38,11 +39,15 @@ async function take(f) {
   await tx('files', 'readwrite', (t) => t.objectStore('files').put(b.buffer.byteLength === b.length ? b.buffer : b.slice().buffer, r.id)); return r;
 }
 async function takeAll(files, put) {
-  const bad = [], mine = p; for (const f of files) { reading = f.name; if (!at) draw(); try { const r = await take(f); if (p !== mine) return; put(r); } catch (e) { console.warn(e); bad.push(`${f.name}: ${BAD[e.code] || (e.message === 'locked' ? BAD.encrypted : BAD.unreadable)}`); } }
-  reading = ''; await save(); at ? detail(at) : draw(); if (bad.length) menu(bad.length === 1 ? 'קובץ אחד לא נוסף' : `${bad.length} קבצים לא נוספו`, [], 0, bad);
+  const bad = [], mine = p; for (const f of files) { reading = f.name; at == null ? draw() : detail(at); try { const r = await take(f); if (p !== mine) return; put(r); } catch (e) { console.warn(e); bad.push(`${f.name}: ${BAD[e.code] || (e.message === 'locked' ? BAD.encrypted : BAD.unreadable)}`); } }
+  reading = ''; await save(); at == null ? draw() : detail(at); if (bad.length) menu(bad.length === 1 ? 'קובץ אחד לא נוסף' : `${bad.length} קבצים לא נוספו`, [], 0, bad);
 }
+async function turnImage(bytes, r) { const i = await bitmap(new File([bytes], 'a')), t = r % 180, c = document.createElement('canvas'); c.width = t ? i.height : i.width; c.height = t ? i.width : i.height; const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate((r * Math.PI) / 180); x.drawImage(i, -i.width / 2, -i.height / 2); return new Uint8Array(await (await new Promise((q) => c.toBlob(q, 'image/jpeg', 0.92))).arrayBuffer()); }
 const toMain = (l) => takeAll(l, (r) => { p.main.files.push(r); p.title ||= A.title(r.name, 'keep'); });
 const toAnnexes = (l) => takeAll(l, (r) => p.annexes.push(annexOf(r)));
+/** All of them as one annex, one after the other. */
+const toOne = (l) => { let a = null; return takeAll(l, (r) => { if (a) a.files.push(r); else p.annexes.push(a = annexOf(r)); }); };
+const askHow = (l) => (l.length < 2 ? toAnnexes(l) : menu(`נבחרו ${l.length} קבצים`, [['many', `${l.length} נספחים נפרדים`], ['one', 'נספח אחד, הקבצים בזה אחר זה']], (v) => (v === 'one' ? toOne(l) : toAnnexes(l))));
 
 /** The door: an existing one, or a new one from files that were chosen. */
 export async function open(host, id, files = [], first = true) {
@@ -97,11 +102,12 @@ function coverPage() {
 }
 function partPage(k) {
   const m = k === 'main', a = m ? p.main : p.annexes[k], s = a.signature;
-  const files = a.files.map((f, i) => `<div class="rec"><div>${badge(f.kind === 'image' ? 'jpg' : 'pdf')}<span class="info"><span class="name">${esc(f.name)}</span>${words(f.kind === 'image' ? 1 : (A.pages(f.pages, f.pageCount) || []).length)}</span></div>${f.pageCount > 1 ? `<button class="cut" data-x="pages" data-i="${i}" aria-label="בחירת עמודים: ${esc(f.name)}">${f.pages ? `<bdi>${esc(f.pages)}</bdi>` : 'עמודים'}</button>` : ''}${i ? `<button data-x="fup" data-i="${i}" aria-label="למעלה: ${esc(f.name)}">${ico('up', 20)}</button>` : ''}<button data-x="foff" data-i="${i}" aria-label="הסרה: ${esc(f.name)}">${ico('x', 20)}</button></div>`).join('');
+  const files = a.files.map((f, i) => `<div class="rec"><div>${badge(f.kind === 'image' ? 'jpg' : 'pdf')}<span class="info"><span class="name">${esc(f.name)}</span>${words(f.kind === 'image' ? 1 : (A.pages(f.pages, f.pageCount) || []).length)}</span></div><button class="cut" data-x="edit" data-i="${i}" aria-label="עריכה: ${esc(f.name)}">עריכה</button>${i ? `<button data-x="fup" data-i="${i}" aria-label="למעלה: ${esc(f.name)}">${ico('up', 20)}</button>` : ''}<button data-x="foff" data-i="${i}" aria-label="הסרה: ${esc(f.name)}">${ico('x', 20)}</button></div>`).join('');
   return (m ? '' : grp('שם הנספח', field('data-t="title"', a.title, 'למשל: חוזה השכירות', 'שם הנספח')))
-    + grp('קבצים', (files ? `<div class="files">${files}</div>` : '') + (reading ? load() : add('addfile', a.files.length ? 'עוד קובץ' : 'בחירת קובץ')), a.files.length > 1 ? 'הקבצים יופיעו ברצף, לפי הסדר הזה.' : '')
-    + grp('חתימה', sw('sign', 'הוספת תמונה של החתימה', !!s) + (s ? `<div class="line"><span class="sigbox">${shot ? `<img src="${shot}" alt="החתימה">` : ''}</span><button class="link" data-x="sigpic" style="font-weight:400">החלפה</button></div>${sel('sig.page', 'באיזה עמוד', /^\d+$/.test(s.page) ? 'n' : s.page, [['last', 'האחרון'], ['first', 'הראשון'], ['n', 'אחר']])}${/^\d+$/.test(s.page) ? num('sig.page', 'מספר העמוד', s.page, 1, 9999) : ''}${seg('sig.corner', 'צד', s.corner, [['right', 'ימין'], ['center', 'מרכז'], ['left', 'שמאל']])}${num('sig.width', 'רוחב במ״מ', s.width, 10, 120)}${num('sig.offset', 'גובה מתחתית הדף, במ״מ', s.offset, 5, 150)}` : ''), s ? '' : 'בוחרים צילום של החתימה, והיא מודפסת על המסמך.')
-    + (m ? '' : grp('לא חובה', `<div class="in"><span>סימון</span><input data-t="label" value="${esc(a.label)}" placeholder="${esc(A.label(k + 1, p.settings.labels))}" aria-label="סימון" autocomplete="off"></div>` + field('data-t="shortTitle" maxlength="60"', a.shortTitle, 'שם קצר למפתח הנספחים', 'שם קצר למפתח הנספחים') + `<div class="in"><textarea data-t="description" rows="3" placeholder="הסבר שיופיע בדף שלפני הנספח" aria-label="הסבר שיופיע בדף שלפני הנספח">${esc(a.description)}</textarea></div>`));
+    + grp(m ? 'הקבצים' : 'הקבצים בנספח', (files ? `<div class="files">${files}</div>` : '') + (reading ? load() : add('addfile', a.files.length ? 'עוד קובץ' : 'בחירת קובץ')), a.files.length > 1 ? 'הקבצים יופיעו בזה אחר זה, לפי הסדר הזה.' : m ? '' : 'אפשר לצרף כמה קבצים לאותו נספח. הם יופיעו בזה אחר זה.')
+    + (!m && k && a.files.length ? grp('', `<button class="add" data-x="join">איחוד עם נספח ${esc(labelOf(k - 1))}</button>`).replace('class="g"', 'class="g" style="margin-top:22px"') : '')
+    + (!m && !s ? '' : grp('חתימה', sw('sign', 'הוספת תמונה של החתימה', !!s) + (s ? `<div class="line"><span class="sigbox">${shot ? `<img src="${shot}" alt="החתימה">` : ''}</span><button class="link" data-x="sigpic" style="font-weight:400">החלפה</button></div>${sel('sig.page', 'באיזה עמוד', /^\d+$/.test(s.page) ? 'n' : s.page, [['last', 'האחרון'], ['first', 'הראשון'], ['n', 'אחר']])}${/^\d+$/.test(s.page) ? num('sig.page', 'מספר העמוד', s.page, 1, 9999) : ''}${seg('sig.corner', 'צד', s.corner, [['right', 'ימין'], ['center', 'מרכז'], ['left', 'שמאל']])}${num('sig.width', 'רוחב במ״מ', s.width, 10, 120)}${num('sig.offset', 'גובה מתחתית הדף, במ״מ', s.offset, 5, 150)}` : ''), s ? '' : 'בוחרים צילום של החתימה שלך, והיא מודפסת על כתב הטענות.'))
+    + (m ? '' : `<div class="g" style="margin-top:22px"><details class="fold" ${foldOpen ? 'open' : ''}><summary>אפשרויות נוספות${ico('fold', 20)}</summary><div class="in"><span>מספר הנספח</span><input data-t="label" value="${esc(a.label)}" placeholder="${esc(A.label(k + 1, p.settings.labels))}" aria-label="מספר הנספח" autocomplete="off"></div>${field('data-t="shortTitle" maxlength="60"', a.shortTitle, 'שם קצר יותר, למפתח הנספחים', 'שם קצר למפתח הנספחים')}<div class="in"><textarea data-t="description" rows="3" placeholder="הסבר שיודפס בדף שלפני הנספח" aria-label="הסבר שיודפס בדף שלפני הנספח">${esc(a.description)}</textarea></div></details></div>`);
 }
 function detail(k) {
   if (k !== 'cover' && k !== 'settings' && k !== 'main' && !p.annexes[k]) return close();
@@ -116,7 +122,7 @@ function settings() {
     + grp('מספרי עמודים', sel('n.scope', 'על אילו עמודים', n.scope, [['all', 'כל העמודים'], ['except_main', 'רק הנספחים'], ['none', 'בלי מספרים']]) + (on ? seg('n.position', 'מקום בדף', n.position, [['right', 'ימין'], ['center', 'מרכז'], ['left', 'שמאל']]) + seg('n.style', 'איך זה ייראה', n.style, [['number', '7'], ['of_total', '7 מתוך 17']]) : ''))
     + grp('גופן', seg('font', 'גופן', s.font, [['david', 'David'], ['frank', 'Frank Ruhl']]), 'לעמוד הפתיחה, למפתח ולדפים שלפני הנספחים. הקבצים שלך לא משתנים.')
     + grp('גודל הקובץ', sel('compression', 'הקטנת סריקות', s.compression, [['none', 'בלי'], ['light', 'מעט'], ['recommended', 'בינוני'], ['high', 'הרבה']]), 'סריקות ותמונות יתפסו פחות מקום. ככל שמקטינים יותר, הן פחות חדות.')
-    + grp('', `<details class="fold" ${foldOpen ? 'open' : ''}><summary>אפשרויות נוספות${ico('fold', 20)}</summary>${sel('filenameDate', 'תאריך שמופיע בשם קובץ', s.filenameDate, [['dd.mm.yyyy', '05.10.2026'], ['d.m.yyyy', '5.10.2026'], ['long', '5 באוקטובר 2026'], ['keep', 'כמו שהוא'], ['remove', 'להסיר']])}${sel('orientation', 'עמודים לרוחב', s.orientation, [['uniform', 'לסובב לאורך'], ['match', 'להשאיר לרוחב']])}${sel('oversize', 'עמודים גדולים מ־A4', s.oversize, [['fit', 'להקטין'], ['keep', 'להשאיר']])}${on ? num('n.size', 'גודל המספר', n.size, 6, 36) + num('n.offset', 'מרחק מתחתית הדף, במ״מ', n.offset, 4, 40) + (n.position !== 'center' ? num('n.side', 'מרחק מצד הדף, במ״מ', n.side, 5, 50) : '') + sw('n.whiteBox', 'רקע לבן מאחורי המספר', n.whiteBox) : ''}</details>`).replace('class="g"', 'class="g" style="margin-top:22px"') + grp('', '<button class="add" data-x="reset">חזרה לברירת המחדל</button>').replace('class="g"', 'class="g" style="margin-top:22px"');
+    + grp('', `<details class="fold" ${foldOpen ? 'open' : ''}><summary>אפשרויות נוספות${ico('fold', 20)}</summary>${sel('filenameDate', 'תאריך שמופיע בשם קובץ', s.filenameDate, [['dd.mm.yyyy', '05.10.2026'], ['d.m.yyyy', '5.10.2026'], ['long', '5 באוקטובר 2026'], ['keep', 'כמו שהוא'], ['remove', 'להסיר']])}${sel('orientation', 'עמודים לרוחב', s.orientation, [['uniform', 'על דף לאורך'], ['match', 'על דף לרוחב']])}${sel('oversize', 'עמודים גדולים מ־A4', s.oversize, [['fit', 'להקטין'], ['keep', 'להשאיר']])}${on ? num('n.size', 'גודל המספר', n.size, 6, 36) + num('n.offset', 'מרחק מתחתית הדף, במ״מ', n.offset, 4, 40) + (n.position !== 'center' ? num('n.side', 'מרחק מצד הדף, במ״מ', n.side, 5, 50) : '') + sw('n.whiteBox', 'רקע לבן מאחורי המספר', n.whiteBox) : ''}</details>`).replace('class="g"', 'class="g" style="margin-top:22px"') + grp('', '<button class="add" data-x="reset">חזרה לברירת המחדל</button>').replace('class="g"', 'class="g" style="margin-top:22px"');
 }
 function set(k, v) {
   if (k === 'sign') { const a = at === 'main' ? p.main : p.annexes[at]; if (!v) a.signature = null; else if (p.signatureImage) a.signature = { page: 'last', corner: 'right', width: 40, offset: 20 }; else { detail(at); return sigPic(); } }
@@ -139,10 +145,22 @@ const ACT = {
   }),
   style: (d) => { styled = styled === +d.i ? -1 : +d.i; detail(at); }, cover: () => { styled = -1; if (!p.cover.length) p.cover = [28, 20, 20].map((size, i) => ({ text: '', size, bold: !i, align: 'center' })); detail('cover'); },
   main: () => { look(); detail('main'); }, annex: (d) => { look(); detail(+d.i); },
-  addmain: () => api.choose(ACCEPT, true, toMain), add: () => api.choose(ACCEPT, true, toAnnexes),
+  addmain: () => api.choose(ACCEPT, true, toMain), add: () => api.choose(ACCEPT, true, askHow),
   addfile: () => { const a = at === 'main' ? p.main : p.annexes[at]; api.choose(ACCEPT, true, (l) => takeAll(l, (r) => { a.files.push(r); if (a !== p.main) a.title ||= A.title(r.name, p.settings.filenameDate); })); },
   del: () => { const i = at; menu(`למחוק את נספח ${labelOf(i)}?`, [['y', 'מחיקה', 'danger']], () => { p.annexes.splice(i, 1); close(); }); },
-  async pages(d) { const a = at === 'main' ? p.main : p.annexes[at], f = a.files[+d.i], b = await tx('files', 'readonly', (t) => t.objectStore('files').get(f.id)); if (!b) return note(BAD.lost); const v = await pickPages(new Uint8Array(b).slice(), f.pages, f.name, { svg, ICON: api.ICONS, esc }).catch(() => (note(BAD.unreadable), null)); if (v != null) { f.pages = v; soon(); detail(at); } },
+  /** The edited file is made again from the one that was attached, so every edit can be taken back. */
+  async edit(d) {
+    const a = at === 'main' ? p.main : p.annexes[at], f = a.files[+d.i], image = f.kind === 'image', src = f.src || f.id, b = await tx('files', 'readonly', (t) => t.objectStore('files').get(src)); if (!b) return note(BAD.lost);
+    try {
+      const bytes = new Uint8Array(b), now = f.edit || (f.pages ? range(f.pages, f.pageCount).map((i) => ({ n: i + 1, r: 0 })) : null);
+      const v = await editPages({ bytes: bytes.slice(), image, list: now, name: f.name }, { svg, ICON: api.ICONS, esc, note }); if (!v) return;
+      const full = f.srcPages || f.pageCount, same = v.length === full && v.every((x, i) => x.n === i + 1 && !x.r); let n = { ...f, pages: '' };
+      if (same) { n.id = src; n.pageCount = full; delete n.src; delete n.edit; delete n.srcPages; }
+      else { const o = image ? await turnImage(bytes, v[0].r) : await arrange(bytes.slice(), v); n.id = uid(); await tx('files', 'readwrite', (t) => t.objectStore('files').put(o.buffer.byteLength === o.length ? o.buffer : o.slice().buffer, n.id)); Object.assign(n, { src, edit: v, srcPages: full, pageCount: v.length }); }
+      a.files[a.files.indexOf(f)] = n; await save(); await sweep(); detail(at);
+    } catch (e) { console.error(e); note(e.code ? BAD[e.code] : 'העריכה לא נשמרה'); }
+  },
+  join: () => { const k = at, a = p.annexes[k - 1], b = p.annexes[k]; menu(`הקבצים יעברו לסוף של נספח ${labelOf(k - 1)}`, [['y', 'איחוד']], () => { a.files.push(...b.files); a.signature ||= b.signature; p.annexes.splice(k, 1); soon(); draw(); detail(k - 1); }); },
   fup: (d) => { const l = (at === 'main' ? p.main : p.annexes[at]).files, i = +d.i; [l[i - 1], l[i]] = [l[i], l[i - 1]]; soon(); detail(at); }, foff: (d) => { (at === 'main' ? p.main : p.annexes[at]).files.splice(+d.i, 1); soon(); detail(at); },
   sigpic: sigPic, seg: (d) => set(d.k, d.v), reset: () => { p.settings = structuredClone(A.defaults); api.setPref('annex', null); soon(); detail(at); },
   size: (d) => { p.cover[d.i].size = +d.v; soon(); detail(at); }, bold: (d) => { p.cover[d.i].bold = !p.cover[d.i].bold; soon(); detail(at); }, align: (d) => { const c = p.cover[d.i]; c.align = { center: 'right', right: 'left', left: 'center' }[c.align]; soon(); detail(at); },

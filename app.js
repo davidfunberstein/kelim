@@ -4,7 +4,7 @@ import { RUN, probe, guess, soundRates, keepsSize } from './media.js';
 import { pickPages, words } from './pick-pages.js';
 import * as annex from './annex.js';
 import { talk } from './talk.js';
-const VERSION = '3.3', $ = (i) => document.getElementById(i), phone = window.Phone || null;
+const VERSION = '3.4', $ = (i) => document.getElementById(i), phone = window.Phone || null;
 const iphone = /^(iPhone|iPad|iPod)/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
