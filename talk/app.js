@@ -1,4 +1,5 @@
 // The screens. Recordings and transcripts are kept on this phone only (IndexedDB).
+import { load as loadWords, better, dress, bare } from '../suggest.js';
 const VERSION = '1.5';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -80,7 +81,7 @@ function startEngine() {
         if (m.type === 'done') { r.st = 'done'; r.done = r.len; }
         else if (m.type === 'stopped') r.st = r.words.length ? 'stopped' : 'new';
         else { r.st = 'failed'; r.err = /memory|allocat/i.test(m.text) ? 'לא היה מספיק זיכרון פנוי. סגור אפליקציות אחרות ונסה שוב.' : 'התמלול נכשל: ' + m.text; }
-        keep(r); refresh(r);
+        keep(r); refresh(r); if (r === cur) propose(r);
       }
       if (m.type === 'error') { engine.terminate(); startEngine(); } else next();
     }
@@ -111,7 +112,7 @@ async function next() {
 }
 function run(r, only = false) {
   if (active(r)) return;
-  if (r === cur) { audio.pause(); review = false; }
+  if (r === cur) review = false;
   r.only = only; r.sent = false; r.st = 'wait'; r.asked = Date.now(); r.err = '';
   refresh(r); next();
 }
@@ -265,7 +266,23 @@ async function open(r) {
     try { const { pcm } = await decode(b); if (cur === r) audio.src = audio.old = URL.createObjectURL(wav(pcm)); } catch { note('אי אפשר לנגן את הקובץ'); }
   };
   audio.src = audio.old = URL.createObjectURL(b);
+  propose(r);
 }
+/** For every word in doubt, a word that fits better, when the small model finds one. */
+async function propose(r) {
+  if (active(r) || !pref('propose', true)) return;
+  const l = limit(), w = r.words, todo = w.flatMap((x, i) => (x.g === undefined && x.s < l ? [i] : []));
+  if (!todo.length) return;
+  try { await loadWords(new URL('../words.bin', import.meta.url)); } catch (e) { return console.warn(e); }
+  let t = performance.now(), found = 0;
+  for (const i of todo) {
+    if (cur !== r || r.words !== w || active(r)) return;
+    const b = better(w[i - 1]?.x, w[i].x, w[i + 1]?.x, w[i].a); w[i].g = b ? dress(w[i].x, b.word) : ''; if (w[i].g) found++;
+    if (performance.now() - t > 30) { await new Promise((ok) => setTimeout(ok)); t = performance.now(); }
+  }
+  keep(r); if (found && cur === r) { if (review) dock(); text(); }
+}
+const offers = (w) => [...new Set([w.g, w.a && dress(w.x, bare(w.a))])].filter((x) => x && x !== w.x);
 let seen = null;   // the passages on the screen
 function show() { head(); text(); dock(); }
 function head() {
@@ -283,21 +300,21 @@ function text() {
   }
   const l = limit(), many = people(r) > 1;
   seen = turns(r.words);
-  box.innerHTML = err + seen.map((t, k) => `<div class="turn" data-k="${k}"><div class="who">${many ? `<button data-do="names" style="color:${HUE[Math.max(0, t.w) % 6]}">${esc(person(r, t.w))}</button>` : ''}<button class="time" data-do="from" data-i="${t.ms}" aria-label="ניגון מ־${time(t.ms)}">${time(t.ms)}</button></div><div class="words" data-do="word">${r.words.slice(t.from, t.to).map((w, i) => { const n = t.from + i; return `<span data-n="${n}"${w.s < l ? ` class="d${review && n === at ? ' on' : ''}"` : ''}>${esc(w.x)}</span>`; }).join(' ')}</div></div>`).join('')
+  box.innerHTML = err + seen.map((t, k) => `<div class="turn" data-k="${k}"><div class="who">${many ? `<button data-do="names" style="color:${HUE[Math.max(0, t.w) % 6]}">${esc(person(r, t.w))}</button>` : ''}<button class="time" data-do="from" data-i="${t.ms}" aria-label="ניגון מ־${time(t.ms)}">${time(t.ms)}</button></div><div class="words" data-do="word">${r.words.slice(t.from, t.to).map((w, i) => { const n = t.from + i; return `<span data-n="${n}"${w.s < l ? ` class="d${review && n === at ? ' on' : ''}"` : ''}>${w.s < l && w.g ? `<ruby>${esc(w.x)}<rt>${esc(w.g)}</rt></ruby>` : esc(w.x)}</span>`; }).join(' ')}</div></div>`).join('')
     + (['stopped', 'failed', 'new'].includes(r.st) && !review ? `<div class="stop"><span>כאן התמלול נעצר, ב־${time(r.done)}</span><button class="main" data-do="run">המשך תמלול</button></div>` : '');
   said = turnNow = -1;
-  if (active(r) && low) box.scrollTop = 1e7;
+  if (active(r) && low && audio.paused) box.scrollTop = 1e7;
   follower();
 }
 function dock() {
   const r = cur, d = doubts(r), left = r.len - r.done;
   if (review && r.words[at]) {
-    $('dock').innerHTML = `<div class="row"><span>מילה ${d.indexOf(at) + 1} מתוך ${d.length}</span><button class="link" data-do="endReview">סיום הבדיקה</button></div><button class="hear" data-do="hear">${svg(ICON.play, 1, 20)}<span id="hearL">השמעת הקטע סביב המילה</span></button><div><label for="fix">מה נאמר</label><input id="fix" class="field" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" value="${esc(r.words[at].x)}"></div><div class="two"><button class="main" data-do="accept">אישור והבאה</button><button data-do="skipWord">דילוג</button></div>`;
+    $('dock').innerHTML = `<div class="row"><span>מילה ${d.indexOf(at) + 1} מתוך ${d.length}</span><button class="link" data-do="endReview">סיום הבדיקה</button></div><button class="hear" data-do="hear">${svg(ICON.play, 1, 20)}<span id="hearL">השמעת הקטע סביב המילה</span></button>${offers(r.words[at]).length ? `<div class="offers"><span>הצעה</span>${offers(r.words[at]).map((x) => `<button data-do="offer" data-w="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}<div><label for="fix">מה נאמר</label><input id="fix" class="field" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" value="${esc(r.words[at].x)}"></div><div class="two"><button class="main" data-do="accept">אישור והבאה</button><button data-do="skipWord">דילוג</button></div>`;
     return;
   }
   $('dock').innerHTML = (active(r) ? `<div class="row"><b>${esc(status(r)).replace(', נשאר', '<br>נשאר')}</b><button data-do="halt">עצירה</button></div>`
     : `<div class="row facts"><span>אורך ${time(r.len)}</span><span>תומלל ${time(r.done)}</span><span>נשאר ${time(left)}</span></div>` + (d.length ? `<button class="warn" data-do="review"><span>${d.length === 1 ? 'מילה אחת בספק' : d.length + ' מילים בספק'}</span><b>בדיקה</b></button>` : ''))
-    + `<div class="player">${active(r) ? '' : '<button class="play" id="play" data-do="play"></button>'}<div class="track"><div class="wave" id="wave" aria-hidden="true">${'<i></i>'.repeat(48)}</div><div class="ends"><span id="now">0:00</span><span>${time(r.len)}</span></div></div></div>`;
+    + `<div class="player"><button class="play" id="play" data-do="play"></button><div class="track"><div class="wave" id="wave" aria-hidden="true">${'<i></i>'.repeat(48)}</div><div class="ends"><span id="now">0:00</span><span>${time(r.len)}</span></div></div></div>`;
   wave(); tick();
 }
 function wave() {
@@ -326,7 +343,7 @@ function tick() {
     $('now').textContent = time(ms);
     const w = $('wave'), i = Math.min(47, Math.floor(ms / r.len * 48));
     if (w.children[bar]) w.children[bar].style.background = w.col[bar];
-    if (w.children[i] && !active(r)) w.children[i].style.background = '#fff';
+    if (w.children[i]) w.children[i].style.background = '#fff';
     bar = i;
   }
   follower();
@@ -442,18 +459,15 @@ const share = (r) => menu('איך לשתף את התמלול', [['text', 'כטק
 
 // ---- Settings ----
 async function settings() {
-  let used = '';
-  try { used = Math.round((await navigator.storage.estimate()).usage / 1e6) + ' מגה בשימוש בטלפון'; } catch { /* not shown */ }
-  const m = pref('marks', true), l = pref('level', 1);
+  const m = pref('marks', true), l = pref('level', 1), sw = (id, t, on) => `<label class="line set">${t}<input id="${id}" type="checkbox" role="switch" ${on ? 'checked' : ''}></label>`;
   $('settings').hidden = false; $('home').hidden = true;
-  $('settings').innerHTML = `<div class="top"><h2>הגדרות</h2><button class="link" data-do="closeSettings">סיום</button></div><div class="scroll"><div class="wrap">
-<div class="card"><label class="set">סימון מילים בספק<input id="marks" type="checkbox" role="switch" ${m ? 'checked' : ''}></label><p>לחיצה על מילה מסומנת פותחת בדיקה שלה. בקובץ MD היא מופיעה בתוך [? ?].</p>${m ? `<div class="three">${['מעט', 'רגיל', 'הרבה'].map((x, i) => `<button data-do="level" data-i="${i}" aria-pressed="${l === i}">${x}</button>`).join('')}</div><label class="set">האזנה כפולה<input id="twice" type="checkbox" role="switch" ${pref('twice', false) ? 'checked' : ''}></label><p>המודל שומע כל קטע פעמיים, והסימון מדויק יותר. התמלול לוקח בערך פי שניים זמן.</p>` : ''}</div>
-<div class="card"><h3>פרטיות</h3><p>התמלול נעשה בטלפון. ההקלטות והטקסט לא נשלחים לשום מקום, אלא אם שיתפת אותם. מחיקת האפליקציה ממסך הבית מוחקת גם אותם.</p><p class="small">${used}</p></div>
-<div class="card"><p class="small">פרטי המפתח</p><h3>דוד פונברשטיין</h3><p>מפתח פתרונות AI מורכבים ומשפטיים</p><a href="tel:+972504458854">050-4458854</a></div>
-<div class="card"><h3>רישיונות</h3><p class="small">מודל התמלול: zipformer2-he-personal-v4 מאת ttv20, על בסיס המודל של Yakov Kolani ו־ivrit.ai. רישיון CC BY 4.0, ללא שינוי. זיהוי דוברים: pyannote segmentation 3.0 (MIT), 3D-Speaker CAM++ (Apache 2.0). זיהוי דיבור: Silero VAD (MIT). מנוע: ONNX Runtime (MIT). פענוח Opus: ogg-opus-decoder (MIT). גופן: Heebo (OFL).</p><p class="small">גרסה ${VERSION}</p></div></div></div>`;
-  if (m) $('twice').onchange = (e) => setPref('twice', e.target.checked);
+  $('settings').innerHTML = `<div class="top"><button class="icon" data-do="closeSettings" aria-label="חזרה">${svg('M9 5l7 7-7 7')}</button><h2 style="flex:1">הגדרות התמלול</h2></div><div class="scroll"><div class="lines">
+${sw('marks', 'סימון מילים בספק', m)}${m ? `<div class="line"><span>כמה לסמן</span><span class="seg">${['מעט', 'רגיל', 'הרבה'].map((x, i) => `<button data-do="level" data-i="${i}" aria-pressed="${l === i}">${x}</button>`).join('')}</span></div>${sw('propose', 'הצעות תיקון', pref('propose', true))}${sw('twice', 'האזנה כפולה, מדויק ואיטי יותר', pref('twice', false))}` : ''}
+<button class="line" data-do="lic"><span>רישיונות</span>${svg('M15 5l-7 7 7 7')}</button></div></div>`;
+  if (m) for (const k of ['propose', 'twice']) $(k).onchange = (e) => setPref(k, e.target.checked);
   $('marks').onchange = (e) => { setPref('marks', e.target.checked); settings(); if (cur) { review = false; show(); } };
 }
+const LICENCES = `מודל התמלול: zipformer2-he-personal-v4 מאת ttv20, על בסיס המודל של Yakov Kolani ו־ivrit.ai. רישיון CC BY 4.0, ללא שינוי. זיהוי דוברים: pyannote segmentation 3.0 (MIT), 3D-Speaker CAM++ (Apache 2.0). זיהוי דיבור: Silero VAD (MIT). מנוע: ONNX Runtime (MIT). פענוח Opus: ogg-opus-decoder (MIT). גופן: Heebo (OFL). מודל ההצעות: ספירת מילים מפרוטוקולי הכנסת 2004 עד 2005 (נחלת הכלל) ומ־FrequencyWords של Hermit Dave (CC BY-SA 4.0).`;
 
 // ---- Buttons ----
 const act = {
@@ -461,7 +475,7 @@ const act = {
   /** Leaving this page ends its work; what was done is kept. */
   out() { if (recs.some(active) || micro) dialog(`<p>יציאה עוצרת את התמלול. מה שכבר תומלל נשמר, ואפשר להמשיך אחר כך.</p>${buttons('יציאה')}`, () => { location.href = '../index.html'; }); else location.href = '../index.html'; },
   get() { getting = 0; getError = ''; navigator.storage?.persist?.(); home(); engine.postMessage({ type: 'download' }); },
-  settings, closeSettings() { $('settings').hidden = true; $('home').hidden = !$('rec').hidden; },
+  settings, lic() { dialog(`<h2>רישיונות</h2><p class="small">${LICENCES}</p><button data-a="no" style="margin-top:12px">סגירה</button>`, () => 0); }, closeSettings() { $('settings').hidden = true; $('home').hidden = !$('rec').hidden; },
   level(r, b) { setPref('level', +b.dataset.i); settings(); if (cur) { review = false; show(); } },
   record, micStop() { micro.m.stop(); }, pick() { $('file').click(); },
   open, back() { audio.pause(); $('rec').hidden = true; $('home').hidden = false; rows(); },
@@ -470,14 +484,17 @@ const act = {
   play() { stopAt = 0; follow = true; if (audio.paused) start(); else audio.pause(); },
   jump() { follow = true; bring(said, false); follower(); },
   review() { check(0); }, endReview() { review = false; audio.pause(); text(); dock(); }, skipWord() { check(at + 1); }, accept,
+  /** A proposal is taken only by a tap: the model does not know what was really said. */
+  offer(r, b) { $('fix').value = b.dataset.w; accept(); },
   hear(r) {
     if (!audio.paused) return audio.pause();
     const w = r.words[at], n = r.words[at + 1]?.ms ?? w.ms + 800;
     playFrom(Math.max(0, w.ms - 1200)); stopAt = Math.max(w.ms + 800, Math.min(n, w.ms + 2500)) + 900;
   },
   word(r, b, e) {
-    if (active(r) || String(getSelection())) return;
+    if (String(getSelection())) return;
     const s = e.target.closest('[data-n]'), n = s ? +s.dataset.n : -1;
+    if (active(r)) return n >= 0 ? playFrom(r.words[n].ms) : 0;
     if (n >= 0 && !review && !audio.paused) return playFrom(r.words[n].ms);
     if (n >= 0 && r.words[n].s < limit()) return check(n);
     if (!review) edit(r, +b.closest('.turn').dataset.k);
@@ -502,7 +519,7 @@ document.addEventListener('click', (e) => {
 });
 const seek = (e) => {
   const w = $('wave');
-  if (!w || !w.contains(e.target) || active(cur) || (e.type === 'pointermove' && !e.buttons)) return;
+  if (!w || !w.contains(e.target) || (e.type === 'pointermove' && !e.buttons)) return;
   const c = w.getBoundingClientRect();
   stopAt = 0; follow = true;
   audio.currentTime = Math.max(0, Math.min(0.999, (e.clientX - c.left) / c.width)) * cur.len / 1000;

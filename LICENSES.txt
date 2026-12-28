@@ -1582,10 +1582,12 @@ This software is provided by the copyright holders and contributors “as is” 
    limitations under the License.
 
 
-==== Fonts: Heebo, Arimo, Tinos, Cousine, David Libre
+==== Fonts: Heebo, Arimo, Tinos, Cousine, David Libre, Frank Ruhl Libre
 SIL Open Font License 1.1, https://openfontlicense.org
 
 ==== ffmpeg-core (FFmpeg with x264, LAME, libvpx, Opus, Vorbis): GNU GPL 2.0 or later, https://ffmpeg.org/legal.html
 ==== Ghostscript (WASM): GNU AGPL 3.0, https://www.ghostscript.com/licensing
 ==== Mediabunny and its AAC encoder: MPL 2.0, https://mediabunny.dev
 ==== fflate: MIT, https://github.com/101arrowz/fflate
+==== lib/annex.js: @cantoo/pdf-lib (MIT, (c) 2019 Andrew Dillon), @pdf-lib/fontkit (MIT), bidi-js (MIT, (c) 2021 Jason Johnston)
+==== words.bin: word counts from the protocols of the Knesset 2004-2005 (public domain) and from FrequencyWords by Hermit Dave, https://github.com/hermitdave/FrequencyWords, CC BY-SA 4.0. The counts were joined, cut and packed; words.bin is given under CC BY-SA 4.0.

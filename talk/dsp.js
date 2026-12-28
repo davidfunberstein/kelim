@@ -120,8 +120,12 @@ export function agree(a, b) {
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) d[i][j] = x[i] === y[j] ? d[i + 1][j + 1] + 1 : Math.max(d[i + 1][j], d[i][j + 1]);
   let j = 0;
   return a.map((w, i) => {
+    const from = j;
     while (j < m && x[i] !== y[j] && d[i][j + 1] === d[i][j]) j++;
-    return { ...w, s: Math.floor((w.s + (j < m && x[i] === y[j] ? b[j++].s : 0)) / 2) };
+    if (j < m && x[i] === y[j]) return { ...w, s: Math.floor((w.s + b[j++].s) / 2) };
+    // Heard otherwise the second time: that word is kept as a proposal.
+    const a2 = from < j ? b[(j = from + 1) - 1].x : '';
+    return { ...w, s: Math.floor(w.s / 2), ...(a2 ? { a: a2 } : {}) };
   });
 }
 export function toWords(tokens, at, logp, offset, brk) {

@@ -10,7 +10,9 @@ export { b64 };
 const HEB = /[\u05D0-\u05EA]/;
 const KINDS = { pdf: /\.pdf$/, word: /\.docx$/, image: /\.(jpe?g|jfif|png|webp|gif|bmp|heic|heif|avif|tiff?)$/, text: /\.(md|markdown|txt|html?|csv)$/,
   video: /\.(mp4|mov|m4v|avi|mkv|webm|3gp|wmv|mts|m2ts|ts|mpe?g|flv)$/, audio: /\.(mp3|m4a|aac|wav|og[ga]|opus|amr|flac|wma|3ga|caf|aiff?)$/, office: /\.(xlsx|pptx|docm|xlsm|pptm|od[tsp]|epub)$/, packed: /\.(zip|rar|7z|gz|xz|bz2|apk)$/ };
-export const kindOf = (f) => {
+/** A document whose pages were chosen is treated as the PDF that it will become. */
+export const kindOf = (f) => (f.cut ? 'pdf' : ownKind(f));
+const ownKind = (f) => {
   const n = f.name.toLowerCase(), t = f.type || '';
   if (/^audio\//.test(t) && /\.(webm|mp4|3gp)$/.test(n)) return 'audio';
   for (const k in KINDS) if (KINDS[k].test(n)) return k;
@@ -159,6 +161,21 @@ export function range(s, n) {
   for (const p of s.split(/[,\s]+/).filter(Boolean)) { const m = /^(\d+)(?:[-–](\d+)?)?$/.exec(p); if (!m) return null; const a = +m[1], b = /[-–]/.test(p) ? +(m[2] || n) : a; if (a < 1 || b > n || a > b) return null; for (let i = a; i <= b; i++) o.push(i - 1); }
   return o.length ? o : null;
 }
+/** A document as PDF bytes: a PDF as it is, a Word file after it was laid out. */
+export async function asPdf(f, say = () => {}) { if (ownKind(f) === 'pdf') return buf(f); const w = await Writer.create(); await addToPdf(w, new File([f], f.name, { type: f.type }), { a4: true }, say); return w.save(); }
+/** Only the chosen pages, as a file of its own. */
+export async function cut(bytes, name, spec) {
+  let src; try { src = await PDFLib.PDFDocument.load(bytes); } catch (e) { throw new Error(/encrypt/i.test(e.message) ? 'locked' : 'bad-pdf'); }
+  const l = range(spec, src.getPageCount()); if (!l) throw new Error('bad-range');
+  const d = await PDFLib.PDFDocument.create(); (await d.copyPages(src, l)).forEach((p) => d.addPage(p));
+  return new File([await d.save()], `${base(name)} עמודים ${spec.trim().replace(/[,\s]+/g, ' ')}.pdf`, { type: MIME.pdf });
+}
+/** How big pictures become in each format: the first one is really made. */
+export async function pictureSizes(files, to) {
+  const f = files[0], c = await canvasOf(f, 8000), r = {}, all = files.reduce((n, x) => n + x.size, 0); if (f.size > 4e7) return r;
+  for (const t of ['jpg', 'png', 'webp']) if (to.includes(t)) { const b = await pack(c, t, 0.92); if (b.type === MIME[t]) r[t] = (b.size / f.size) * all; }
+  c.width = 0; return r;
+}
 export async function pageCount(f) { try { return (await PDFLib.PDFDocument.load(await buf(f), { updateMetadata: false })).getPageCount(); } catch { return 0; } }
 
 const each = async (files, ctx, fn) => { const r = []; for (let i = 0; i < files.length; i++) { r.push(await fn(files[i], step(ctx, i, files.length), i)); await breathe(); } return r; };
@@ -235,12 +252,6 @@ export const DO = {
     const l = done.filter(Boolean); if (!l.length) throw new Error('already-small');
     l.left = left; return l;
   },
-  async pages(files, o) {
-    let src; try { src = await PDFLib.PDFDocument.load(await buf(files[0])); } catch (e) { throw new Error(/encrypt/i.test(e.message) ? 'locked' : 'bad-pdf'); }
-    const l = range(o.range, src.getPageCount()); if (!l) throw new Error('bad-range');
-    const d = await PDFLib.PDFDocument.create(); (await d.copyPages(src, l)).forEach((p) => d.addPage(p));
-    return [out(`${base(files[0].name)} עמודים ${o.range.trim().replace(/[,\s]+/g, ' ')}`, 'pdf', await d.save(), many(l.length))];
-  },
 };
 async function pictures(files, o, ctx, ext) {
   const res = await each(files, ctx, async (f, say) => {
@@ -260,7 +271,7 @@ async function pictures(files, o, ctx, ext) {
 const SOUND = ['mp3', 'm4a', 'wav', 'ogg', 'opus', 'flac', 'aac'], FILM = ['mp4', 'mov', 'mkv', 'webm', 'avi', 'gif'], DOC = ['pdf', 'docx', 'txt', 'md'];
 /** What the chosen files can become, best first. */
 export function targets(files) {
-  const k = files.map(kindOf), all = (...x) => k.every((q) => x.includes(q)), e = new Set(files.map((f) => (/\.([^.]+)$/.exec(f.name.toLowerCase()) || [])[1])), same = e.size === 1 && { jpeg: 'jpg', tif: 'tiff', markdown: 'md' }[[...e][0]] || [...e][0];
+  const k = files.map(kindOf), all = (...x) => k.every((q) => x.includes(q)), e = new Set(files.map((f) => (f.cut ? 'pdf' : (/\.([^.]+)$/.exec(f.name.toLowerCase()) || [])[1]))), same = e.size === 1 && { jpeg: 'jpg', tif: 'tiff', markdown: 'md' }[[...e][0]] || [...e][0];
   if (!k.length) return [];
   let t = [];
   if (all('audio')) t = SOUND;
@@ -268,9 +279,8 @@ export function targets(files) {
   else if (all('audio', 'video')) t = SOUND;
   else if (all('image')) t = ['jpg', 'png', 'webp', 'pdf', 'docx', 'txt', 'gif', 'bmp', 'tiff', 'md', ...(same === 'gif' ? ['mp4', 'webm'] : [])];
   else if (all('pdf', 'word', 'image', 'text')) t = [...DOC, 'jpg', 'png'];
-  if (e.size === 1) t = t.filter((x) => x !== same || (x === 'pdf' && k.length > 1));
+  if (e.size === 1) t = t.filter((x) => x !== same || (x === 'pdf' && (k.length > 1 || files[0].cut)));
   if (all('pdf', 'image')) t = [...t, 'search'];
-  if (k.length === 1 && k[0] === 'pdf') t = [...t, 'pages'];
   return t;
 }
 export const rest = O.rest;

@@ -191,6 +191,8 @@ export const RUN={video,audio,image,pdf,office,packed,other};
 const A={mp3:['-c:a','libmp3lame','-q:a','2'],m4a:['-c:a','aac','-b:a','192k','-movflags','+faststart'],wav:['-c:a','pcm_s16le'],ogg:['-c:a','libvorbis','-q:a','5'],opus:['-c:a','libopus','-b:a','96k'],flac:['-c:a','flac'],aac:['-c:a','aac','-b:a','192k','-f','adts']};
 const TYPE={mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',opus:'audio/ogg',flac:'audio/flac',aac:'audio/aac',mp4:'video/mp4',mov:'video/quicktime',mkv:'video/x-matroska',webm:'video/webm',avi:'video/x-msvideo',gif:'image/gif',png:'image/png',bmp:'image/bmp',tiff:'image/tiff'};
 export const isSound=e=>e in A;
+// The same sound in another wrapping: nothing is encoded again.
+const asIs=(to,ac)=>to=='m4a'&&ac=='aac'||to=='mp3'&&ac=='mp3'||to=='flac'&&ac=='flac'||(to=='opus'||to=='ogg')&&ac=='opus'||to=='ogg'&&ac=='vorbis';
 const X264=['-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2'];
 // What each container can hold as it is, without encoding again.
 const HOLDS={mp4:[/^(h264|hevc)$/,/^aac$/],mov:[/^(h264|hevc)$/,/^aac$/],mkv:[/./,/./],webm:[/^(vp8|vp9|av1)$/,/^(opus|vorbis)$/]};
@@ -214,8 +216,7 @@ export async function media(job,file,to,prog){
  const e=await ffOpen(job,file);
  try{const i=e.info,o='/o.'+to,go=(a,p=prog)=>ffRun(e,['-i',e.path,...a],o,p);let out;
   if(isSound(to)){if(!i.audio)throw new Error('no-sound');
-   const same=to=='m4a'&&i.ac=='aac'||to=='mp3'&&i.ac=='mp3'||to=='flac'&&i.ac=='flac'||(to=='opus'||to=='ogg')&&i.ac=='opus'||to=='ogg'&&i.ac=='vorbis';
-   if(same)try{out=await go(['-map','0:a:0','-vn','-c:a','copy'])}catch(x){chk(job);out=null}
+   if(asIs(to,i.ac))try{out=await go(['-map','0:a:0','-vn','-c:a','copy'])}catch(x){chk(job);out=null}
    out??=await go(['-map','0:a:0','-vn',...A[to]])}
   else{if(!i.video)throw new Error('no-video');
    if(to=='gif'){const f=`fps=12,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`;out=await go(['-an','-filter_complex',f,'-loop','0'])}
@@ -230,7 +231,16 @@ export async function picture(job,png,to){const e=await ffOpen({name:to=='png'?'
 // ---------- what to expect ----------
 /** Length and picture size, without decoding. */
 export async function probe(file){const input=new MB.Input({source:new MB.BlobSource(file),formats:MB.ALL_FORMATS});
- try{const v=await input.getPrimaryVideoTrack(),a=await input.getPrimaryAudioTrack();return{dur:await input.computeDuration(),w:v?await v.getDisplayWidth():0,h:v?await v.getDisplayHeight():0,fps:v?(await v.computePacketStats(120)).averagePacketRate:0,sound:!!a}}catch(e){return null}finally{input.dispose()}}
+ try{const v=await input.getPrimaryVideoTrack(),a=await input.getPrimaryAudioTrack();return{dur:await input.computeDuration(),w:v?await v.getDisplayWidth():0,h:v?await v.getDisplayHeight():0,fps:v?(await v.computePacketStats(120)).averagePacketRate:0,sound:!!a,vc:v?await v.getCodec():'',ac:a?await a.getCodec():''}}catch(e){return null}finally{input.dispose()}}
+/** How many bytes a second of this sound takes in each format: three short pieces of it are really made. */
+export async function soundRates(job,file,dur){const e=await ffOpen(job,file);
+ try{const i=e.info,r={};if(!i.audio)return r;const n=dur>16?4:dur,at=dur>16?[.2,.5,.8].map(x=>x*(dur-n)):[0];
+  for(const to in A){let sum=0;for(const s of at){const o='/s.'+to,a=t=>e.call({args:['-hide_banner','-ss',s.toFixed(2),'-t',''+n,'-i',e.path,'-map','0:a:0','-vn',...t,o],out:o});
+    let x=asIs(to,i.ac)?await a(['-c:a','copy']):null;if(!x||x.ret||!x.out)x=await a(A[to]);if(x.ret||!x.out){sum=0;break}sum+=x.out.length}
+   if(sum)r[to]=sum/(n*at.length)}
+  return r}finally{e.kill()}}
+/** Video that can move to another wrapping as it is keeps its size. */
+export const keepsSize=(p,to)=>!!(p&&p.vc&&HOLDS[to]&&HOLDS[to][0].test(p.vc=='avc'?'h264':p.vc)&&(!p.ac||HOLDS[to][1].test(p.ac)));
 /** About how big the result will be; 0 when it cannot be told beforehand. */
 export function guess(file,kind,s,p){if(!p||!p.dur)return 0;
  if(kind=='video'&&p.w){const ab=p.sound&&!s.drop_audio?+s.v_akbps*1000:0,q=plan(p.w,p.h,p.fps||30,p.dur,file.size,s,ab);return Math.min(file.size,(q.vb+ab)*p.dur/8*1.02)}

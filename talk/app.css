@@ -108,3 +108,17 @@ dialog .one small{display:block;font-size:14px;line-height:20px;color:var(--dim)
 .small{font-size:14px!important;line-height:21px!important;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 a.link{display:flex;align-items:center;justify-content:center;min-height:48px;text-decoration:none}
+
+/* proposals above the words */
+ruby{ruby-position:over;ruby-align:center}
+rt{font-size:13px;line-height:17px;font-weight:600;color:#86EFAC;user-select:none;-webkit-user-select:none;position:relative;top:-3px}
+.words:has(rt){line-height:44px}
+.offers{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--dim)}
+.offers button{min-height:44px;padding:0 18px;border-radius:22px;background:#17301F;color:#86EFAC;font-size:17px;font-weight:600}
+/* settings: one line each */
+.lines{padding:4px 20px 24px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:60px;padding:0;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;font-size:17px;font-weight:400;color:var(--text);text-align:right}
+.line>svg{color:var(--dim)}
+.seg{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--panel)}
+.seg button{min-height:44px;padding:0 14px;border-radius:9px;background:none;font-size:15px;font-weight:500;color:var(--soft)}
+.seg [aria-pressed=true]{background:var(--btn);color:var(--text)}
