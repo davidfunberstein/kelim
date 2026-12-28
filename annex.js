@@ -59,60 +59,69 @@ const pagesOf = (a) => a.files.reduce((n, f) => n + (f.kind === 'image' ? 1 : (A
 const plan = () => A.plan({ mainPages: pagesOf(p.main), annexes: p.annexes.map((a) => ({ ...a, pageCount: pagesOf(a) })), settings: p.settings, cover: p.cover });
 const labelOf = (i) => p.annexes[i].label.trim() || A.label(i + 1, p.settings.labels);
 const pp = (a, b) => (b > a ? `${a}\u2013${b}` : `${a}`);
-const part = (o) => `<div class="part ${o.cls || ''}" ${o.i == null ? '' : `data-i="${o.i}"`}><button class="pbody" data-x="${o.act}" ${o.i == null ? '' : `data-i="${o.i}"`}><span class="node">${o.node}</span><span class="info"><span class="name">${esc(o.name)}</span>${o.sub ? `<span class="psub">${o.sub}</span>` : ''}</span>${o.pg ? `<bdi class="pg">${o.pg}</bdi>` : ''}</button>${o.i == null ? '' : `<button class="grip" data-i="${o.i}" aria-label="סידור נספח ${esc(labelOf(o.i))}: חצים למעלה ולמטה">${ico('grip', 22)}</button>`}</div>`;
-const adder = (act, text) => `<button class="part adder" data-x="${act}"><span class="node">${ico('plus', 20, 2)}</span><span>${text}</span></button>`;
-const filesText = (a) => (a.files.length > 1 ? `${a.files.length} קבצים` : '') + (a.signature ? (a.files.length > 1 ? ', ' : '') + 'עם חתימה' : '');
+const go = () => ico('go', 18, 2), grp = (head, rows, under = '') => `${head ? `<h2 class="gh">${head}</h2>` : ''}<div class="g">${rows}</div>${under ? `<p class="gf">${under}</p>` : ''}`;
+const add = (act, text) => `<button class="add" data-x="${act}">${ico('plus', 22, 2)}${text}</button>`, load = () => `<div class="wait2"><span class="spin"></span><span>פותח את ${esc(reading)}</span></div>`;
+const more = (act, t, small, v) => `<button class="line" data-x="${act}"><span class="tx"><b>${t}</b>${small ? `<small>${small}</small>` : ''}</span><span class="val"><span>${esc(v)}</span>${go()}</span></button>`;
+const filesText = (a) => (a.files.length > 1 ? `, ${a.files.length} קבצים` : '') + (a.signature ? ', עם חתימה' : '');
+const at_ = (a, b) => (b > a ? `עמודים <bdi dir="ltr">${pp(a, b)}</bdi>` : `עמוד ${a}`);
 function draw() {
-  const g = plan(), s = p.settings, y = $('asc')?.scrollTop || 0, n = p.annexes.length; let c = 1; const step = (k) => { const r = k ? pp(c, c + k - 1) : ''; c += k; return r; };
-  const cover = g.coverPages ? part({ act: 'cover', cls: 'soft', node: ico('cover', 20), name: p.cover.find((x) => x.text.trim()).text, sub: 'שער', pg: step(1) }) : adder('cover', 'שער');
-  const main = p.main.files.length ? part({ act: 'main', cls: 'lead', node: ico('pdf', 20), name: 'כתב הטענות', sub: esc(p.main.files.length > 1 ? filesText(p.main) : p.main.files[0].name), pg: step(g.mainPages) }) : adder('addmain', 'כתב הטענות');
-  const index = n ? (s.index ? part({ act: 'index', cls: 'soft', node: ico('list', 20), name: 'מפתח נספחים', pg: step(g.indexPages) }) : adder('index', 'מפתח נספחים')) : '';
-  $('annex').innerHTML = `<header><button class="icon" data-x="home" aria-label="חזרה">${ico('back')}</button><input class="ptitle" id="ptitle" value="${esc(p.title)}" placeholder="שם כתב הטענות" aria-label="שם כתב הטענות" autocomplete="off"><button class="icon" data-x="settings" aria-label="הגדרות המסמך">${ico('gear')}</button><button class="icon" data-x="more" aria-label="אפשרויות">${ico('more', 24, 3)}</button></header>
-<div class="scroll" id="asc"><div class="spine">${cover}${main}${index}<div id="annexes">${p.annexes.map((a, i) => { const q = g.parts[i], t = filesText(a); return part({ act: 'annex', i, cls: a.files.length ? '' : 'none', node: `<b>${esc(labelOf(i))}</b>`, name: a.title || 'בלי שם', sub: a.files.length ? t : 'בלי קובץ', pg: a.files.length || s.separators ? pp(q.start, q.end) : '' }); }).join('')}</div>${reading ? `<div class="part adder"><span class="node"><span class="spin"></span></span><span class="name">קורא את ${esc(reading)}</span></div>` : adder('add', n ? 'נספחים' : 'נספחים, אפשר כמה יחד')}</div></div>
+  const g = plan(), s = p.settings, y = $('asc')?.scrollTop || 0, n = p.annexes.length, m = p.main.files, cov = p.cover.find((x) => x.text.trim());
+  const main = m.length ? `<div class="part"><button class="pbody" data-x="main"><span class="node">${ico('pdf', 20)}</span><span class="info"><span class="name">${esc(m[0].name.replace(/\.[^.]+$/, ''))}</span><span class="psub">${words(g.mainPages)}${filesText(p.main)}</span></span>${go()}</button></div>` : reading && !n ? load() : add('addmain', 'בחירת קובץ');
+  const rows = p.annexes.map((a, i) => { const q = g.parts[i]; return `<div class="part ${a.files.length ? '' : 'none'}" data-i="${i}"><button class="pbody" data-x="annex" data-i="${i}"><span class="node"><b>${esc(labelOf(i))}</b></span><span class="info"><span class="name">${esc(a.title || 'בלי שם')}</span><span class="psub">${a.files.length ? at_(q.start, q.end) + filesText(a) : 'עוד לא נבחר קובץ'}</span></span></button><button class="grip" data-i="${i}" aria-label="שינוי המקום של נספח ${esc(labelOf(i))}: חצים למעלה ולמטה">${ico('grip', 22)}</button></div>`; }).join('');
+  $('annex').innerHTML = `<header class="nav"><button class="bk" data-x="home">${ico('back')}חזרה</button><button class="icon" data-x="more" aria-label="אפשרויות">${ico('more', 24, 3)}</button></header>
+<div class="scroll" id="asc"><div class="gl"><h1 class="big1">מסמך עם נספחים</h1>
+${grp('המסמך הראשי', main, m.length ? '' : 'המסמך שמגישים: תביעה, הגנה, בקשה או ערעור.')}
+${grp('נספחים', `<div id="annexes">${rows}</div>${reading && (n || m.length) ? load() : add('add', 'הוספת נספחים')}`, n > 1 ? 'כדי לשנות את הסדר, גוררים את הידית שמשמאל.' : n ? '' : 'אפשר לבחור כמה קבצים יחד. כל קובץ יהיה נספח נפרד, והמספור נעשה לבד.')}
+${grp('מה עוד יהיה בקובץ', sw('index', 'מפתח נספחים', s.index, 'רשימה של הנספחים, עם מספרי העמודים') + sw('separators', 'דף לפני כל נספח', s.separators, 'עם מספר הנספח ושמו') + more('cover', 'עמוד פתיחה', 'בית המשפט, מספר התיק והצדדים. לא חובה.', cov ? 'יש' : 'אין') + more('settings', 'מספרי עמודים ועיצוב', '', ''))}
+${grp('שם הקובץ', `<div class="in"><input id="ptitle" value="${esc(p.title)}" placeholder="למשל: כתב הגנה" aria-label="שם הקובץ" autocomplete="off"></div>`)}</div></div>
 <div class="foot">${foot(g)}</div>`;
   $('asc').scrollTop = y;
 }
 function foot(g) {
-  if (making) return `<div class="sum" style="flex:1"><b>${esc(making.said || 'יוצר את הקובץ')}</b><span class="bar"><i style="width:${Math.max(3, making.p * 100)}%"></i></span></div><button class="icon" data-x="halt" aria-label="עצירה">${ico('stop')}</button>`;
-  const n = p.annexes.length; return `<div class="sum"><b>${g.total ? words(g.total) : 'עוד אין מסמכים'}</b>${n ? (n === 1 ? 'נספח אחד' : n + ' נספחים') : ''}</div><button class="pill main" data-x="make" ${g.total && !reading ? '' : 'disabled'}>${ico('pdf', 20, 2)}יצירת PDF</button>`;
+  if (making) return `<div class="run"><div class="sum"><b>${esc(making.said || 'יוצר את הקובץ')}</b><span class="bar"><i style="width:${Math.max(3, making.p * 100)}%"></i></span></div><button class="icon" data-x="halt" aria-label="עצירה">${ico('stop')}</button></div>`;
+  const n = p.annexes.length, ok = p.main.files.length || p.annexes.some((a) => a.files.length); return `<div class="sum">${ok ? words(g.total) + (n ? (n === 1 ? ', נספח אחד' : `, ${n} נספחים`) : '') : ''}</div><button class="pill main" data-x="make" ${ok && !reading ? '' : 'disabled'}>יצירת PDF</button>`;
 }
 /** The work is done in the same queue as everything else; here only how far it got. */
 export function progress(j) { making = j; if ($('annex').hidden || !p) return; const f = $('annex').querySelector('.foot'); if (f) f.innerHTML = foot(plan()); }
 
 // ---- one part ----
-const line = (t, x) => `<label class="line">${t}${x}</label>`, sw = (k, t, on) => `<label class="line set">${t}<input type="checkbox" role="switch" data-k="${k}" ${on ? 'checked' : ''}></label>`;
+const line = (t, x) => `<label class="line">${t}${x}</label>`, sw = (k, t, on, small = '') => `<label class="line set"><span class="tx"><b>${t}</b>${small ? `<small>${small}</small>` : ''}</span><input type="checkbox" role="switch" data-k="${k}" ${on ? 'checked' : ''}></label>`;
 const sel = (k, t, v, l) => line(t, `<select data-k="${k}">${l.map(([a, b]) => `<option value="${a}" ${String(v) === String(a) ? 'selected' : ''}>${b}</option>`).join('')}</select>`), num = (k, t, v, a, b) => line(t, `<input class="num" type="number" inputmode="numeric" data-k="${k}" min="${a}" max="${b}" value="${v}">`);
 const seg = (k, t, v, l) => `<div class="line"><span>${t}</span><span class="seg">${l.map(([a, b]) => `<button data-x="seg" data-k="${k}" data-v="${a}" aria-pressed="${v === a}">${b}</button>`).join('')}</span></div>`;
-const top = (t, extra = '') => `<header><button class="icon" data-x="close" aria-label="חזרה">${ico('back')}</button><div class="t"><h1>${t}</h1></div>${extra}</header>`;
-let shot = '';
+const top = (t, extra = '') => `<header><button class="icon" data-x="close" aria-label="חזרה">${ico('back')}</button><div class="t"><h1>${t}</h1></div>${extra}</header>`, page = (h) => `<div class="scroll"><div class="gl">${h}</div></div>`;
+const field = (attr, v, hint, label) => `<div class="in"><input ${attr} value="${esc(v)}" placeholder="${esc(hint)}" aria-label="${esc(label)}" autocomplete="off"></div>`;
+let shot = '', styled = -1, foldOpen = false;
+const COVER = ['בית המשפט, למשל: שלום תל אביב', 'מספר התיק', 'הצדדים, למשל: ישראלי נגד כהן'];
+function coverPage() {
+  return grp('', p.cover.map((c, i) => `<div><div class="in"><input data-c="${i}" value="${esc(c.text)}" placeholder="${COVER[i] || 'טקסט'}" aria-label="שורה ${i + 1}" autocomplete="off"><button class="mini" data-x="style" data-i="${i}" aria-expanded="${styled === i}" aria-label="עיצוב השורה">Aa</button></div>${styled === i ? `<div class="covtools"><span class="seg">${[[16, 'קטן'], [20, 'רגיל'], [28, 'גדול']].map(([v, n]) => `<button data-x="size" data-i="${i}" data-v="${v}" aria-pressed="${c.size === v}">${n}</button>`).join('')}</span><button class="mini" data-x="bold" data-i="${i}" aria-pressed="${c.bold}" aria-label="מודגש"><b>B</b></button><button class="mini" data-x="align" data-i="${i}" aria-label="יישור: ${{ center: 'מרכז', right: 'ימין', left: 'שמאל' }[c.align]}">${svg({ center: 'M4 6h16M7 12h10M5 18h14', right: 'M4 6h16M10 12h10M6 18h14', left: 'M4 6h16M4 12h10M4 18h14' }[c.align], 20)}</button><button class="mini" data-x="offline" data-i="${i}" aria-label="מחיקת השורה" style="color:#FF6961">${ico('trash', 20)}</button></div>` : ''}</div>`).join('') + add('newline', 'עוד שורה'), 'העמוד הראשון בקובץ. אם הפרטים כבר כתובים במסמך הראשי, אין בו צורך. כשכל השורות ריקות, הוא לא נוסף.');
+}
+function partPage(k) {
+  const m = k === 'main', a = m ? p.main : p.annexes[k], s = a.signature;
+  const files = a.files.map((f, i) => `<div class="rec"><div>${badge(f.kind === 'image' ? 'jpg' : 'pdf')}<span class="info"><span class="name">${esc(f.name)}</span>${words(f.kind === 'image' ? 1 : (A.pages(f.pages, f.pageCount) || []).length)}</span></div>${f.pageCount > 1 ? `<button class="cut" data-x="pages" data-i="${i}" aria-label="בחירת עמודים: ${esc(f.name)}">${f.pages ? `<bdi>${esc(f.pages)}</bdi>` : 'עמודים'}</button>` : ''}${i ? `<button data-x="fup" data-i="${i}" aria-label="למעלה: ${esc(f.name)}">${ico('up', 20)}</button>` : ''}<button data-x="foff" data-i="${i}" aria-label="הסרה: ${esc(f.name)}">${ico('x', 20)}</button></div>`).join('');
+  return (m ? '' : grp('שם הנספח', field('data-t="title"', a.title, 'למשל: חוזה השכירות', 'שם הנספח')))
+    + grp('קבצים', (files ? `<div class="files">${files}</div>` : '') + (reading ? load() : add('addfile', a.files.length ? 'עוד קובץ' : 'בחירת קובץ')), a.files.length > 1 ? 'הקבצים יופיעו ברצף, לפי הסדר הזה.' : '')
+    + grp('חתימה', sw('sign', 'הוספת תמונה של החתימה', !!s) + (s ? `<div class="line"><span class="sigbox">${shot ? `<img src="${shot}" alt="החתימה">` : ''}</span><button class="link" data-x="sigpic" style="font-weight:400">החלפה</button></div>${sel('sig.page', 'באיזה עמוד', /^\d+$/.test(s.page) ? 'n' : s.page, [['last', 'האחרון'], ['first', 'הראשון'], ['n', 'אחר']])}${/^\d+$/.test(s.page) ? num('sig.page', 'מספר העמוד', s.page, 1, 9999) : ''}${seg('sig.corner', 'צד', s.corner, [['right', 'ימין'], ['center', 'מרכז'], ['left', 'שמאל']])}${num('sig.width', 'רוחב במ״מ', s.width, 10, 120)}${num('sig.offset', 'גובה מתחתית הדף, במ״מ', s.offset, 5, 150)}` : ''), s ? '' : 'בוחרים צילום של החתימה, והיא מודפסת על המסמך.')
+    + (m ? '' : grp('לא חובה', `<div class="in"><span>סימון</span><input data-t="label" value="${esc(a.label)}" placeholder="${esc(A.label(k + 1, p.settings.labels))}" aria-label="סימון" autocomplete="off"></div>` + field('data-t="shortTitle" maxlength="60"', a.shortTitle, 'שם קצר למפתח הנספחים', 'שם קצר למפתח הנספחים') + `<div class="in"><textarea data-t="description" rows="3" placeholder="הסבר שיופיע בדף שלפני הנספח" aria-label="הסבר שיופיע בדף שלפני הנספח">${esc(a.description)}</textarea></div>`));
+}
 function detail(k) {
-  at = k; const el = $('part'), y = el.querySelector('.scroll')?.scrollTop || 0; let h;
-  if (k === 'settings') h = top('הגדרות המסמך') + `<div class="scroll"><div class="lines">${settings()}</div></div>`;
-  else if (k === 'cover') h = top('שער') + `<div class="scroll"><div class="lines" style="padding-top:8px">${p.cover.map((c, i) => `<div class="cov"><input class="field" data-c="${i}" value="${esc(c.text)}" placeholder="${['בית המשפט לענייני משפחה', 'פלוני נגד אלמוני', 'מספר התיק'][i] || 'טקסט'}" aria-label="שורה ${i + 1}" autocomplete="off"><div class="covtools"><span class="seg">${[[16, 'קטן'], [20, 'רגיל'], [28, 'גדול']].map(([v, n]) => `<button data-x="size" data-i="${i}" data-v="${v}" aria-pressed="${c.size === v}">${n}</button>`).join('')}</span><button class="mini" data-x="bold" data-i="${i}" aria-pressed="${c.bold}" aria-label="מודגש"><b>B</b></button><button class="mini" data-x="align" data-i="${i}" aria-label="יישור: ${{ center: 'מרכז', right: 'ימין', left: 'שמאל' }[c.align]}">${svg({ center: 'M4 6h16M7 12h10M5 18h14', right: 'M4 6h16M10 12h10M6 18h14', left: 'M4 6h16M4 12h10M4 18h14' }[c.align], 20)}</button><button class="mini" data-x="offline" data-i="${i}" aria-label="מחיקת השורה">${ico('x', 18)}</button></div></div>`).join('')}<button class="addmore" data-x="newline" style="margin:8px 0">${ico('plus', 18, 2)}שורה</button></div></div>`;
-  else {
-    const m = k === 'main', a = m ? p.main : p.annexes[k]; if (!a) return close(); const s = a.signature;
-    h = top(m ? 'כתב הטענות' : `נספח ${esc(labelOf(k))}`, m ? '' : `<button class="icon" data-x="del" aria-label="מחיקת הנספח" style="color:#FF8E80">${ico('trash')}</button>`) + `<div class="scroll"><div class="lines">
-${m ? '' : `<label class="big">שם הנספח<input class="field" data-t="title" value="${esc(a.title)}" autocomplete="off"></label>`}
-<div class="files" style="margin:14px 0 6px">${a.files.map((f, i) => `<div class="rec"><div>${badge(f.kind === 'image' ? 'jpg' : 'pdf')}<span class="info"><span class="name">${esc(f.name)}</span>${words(f.kind === 'image' ? 1 : (A.pages(f.pages, f.pageCount) || []).length)}</span></div>${f.pageCount > 1 ? `<button class="cut" data-x="pages" data-i="${i}">${f.pages ? `<bdi>${esc(f.pages)}</bdi>` : 'עמודים'}</button>` : ''}${i ? `<button data-x="fup" data-i="${i}" aria-label="למעלה: ${esc(f.name)}">${ico('up', 20)}</button>` : ''}<button data-x="foff" data-i="${i}" aria-label="הסרה: ${esc(f.name)}">${ico('x', 20)}</button></div>`).join('')}</div>
-${reading ? `<p class="say">קורא את ${esc(reading)}</p>` : `<button class="addmore" data-x="addfile" style="margin:0 0 8px">${ico('plus', 18, 2)}${a.files.length ? 'עוד קובץ' : 'צירוף קובץ'}</button>`}
-${m ? '' : `${line('סימון', `<input class="num" data-t="label" value="${esc(a.label)}" placeholder="${esc(A.label(k + 1, p.settings.labels))}" autocomplete="off">`)}<label class="big">שם קצר במפתח<input class="field" data-t="shortTitle" maxlength="60" value="${esc(a.shortTitle)}" placeholder="${esc(a.title)}" autocomplete="off"></label><label class="big">תיאור בדף הנספח<textarea class="field" data-t="description" rows="3" style="height:104px">${esc(a.description)}</textarea></label>`}
-${sw('sign', 'חתימה', !!s)}${s ? `<div class="line"><span class="sigbox">${shot ? `<img src="${shot}" alt="החתימה">` : ''}</span><button class="link" data-x="sigpic">החלפה</button></div>${sel('sig.page', 'עמוד', /^\d+$/.test(s.page) ? 'n' : s.page, [['last', 'האחרון'], ['first', 'הראשון'], ['n', 'אחר']])}${/^\d+$/.test(s.page) ? num('sig.page', 'מספר העמוד', s.page, 1, 9999) : ''}${seg('sig.corner', 'מיקום', s.corner, [['right', 'ימין'], ['center', 'מרכז'], ['left', 'שמאל']])}${num('sig.width', 'רוחב, במ״מ', s.width, 10, 120)}${num('sig.offset', 'מרחק מהתחתית, במ״מ', s.offset, 5, 150)}` : ''}</div></div>`;
-  }
-  el.innerHTML = h; el.hidden = false; el.querySelector('.scroll').scrollTop = y;
+  if (k !== 'cover' && k !== 'settings' && k !== 'main' && !p.annexes[k]) return close();
+  const same = at === k, el = $('part'), y = same ? el.querySelector('.scroll')?.scrollTop || 0 : 0; at = k;
+  el.innerHTML = k === 'settings' ? top('מספרי עמודים ועיצוב') + page(settings()) : k === 'cover' ? top('עמוד פתיחה') + page(coverPage())
+    : top(k === 'main' ? 'המסמך הראשי' : `נספח ${esc(labelOf(k))}`, k === 'main' ? '' : `<button class="icon" data-x="del" aria-label="מחיקת הנספח" style="color:#FF6961">${ico('trash')}</button>`) + page(partPage(k));
+  el.hidden = false; el.querySelector('.scroll').scrollTop = y;
 }
 function settings() {
   const s = p.settings, n = s.numbering, on = n.scope !== 'none';
-  return seg('labels', 'סימון נספחים', s.labels, [['numeric', '1'], ['hebrew', 'א'], ['roman', 'i']]) + sw('index', 'מפתח נספחים', s.index) + sw('separators', 'דף לפני כל נספח', s.separators)
-    + sel('n.scope', 'מספור עמודים', n.scope, [['all', 'כל העמודים'], ['except_main', 'רק הנספחים'], ['none', 'בלי']]) + (on ? seg('n.position', 'מקום המספר', n.position, [['right', 'ימין'], ['center', 'מרכז'], ['left', 'שמאל']]) + seg('n.style', 'צורה', n.style, [['number', '7'], ['of_total', 'דף 7 מתוך 17']]) : '')
-    + seg('font', 'גופן', s.font, [['david', 'דוד'], ['frank', 'פרנק רוהל']]) + sel('compression', 'הקטנת סריקות', s.compression, [['none', 'בלי'], ['light', 'קלה'], ['recommended', 'בינונית'], ['high', 'חזקה']])
-    + `<details class="fold" ${foldOpen ? 'open' : ''}><summary>עוד${ico('fold', 20)}</summary>${sel('filenameDate', 'תאריך משם הקובץ', s.filenameDate, [['dd.mm.yyyy', '05.10.2026'], ['d.m.yyyy', '5.10.2026'], ['long', '5 באוקטובר 2026'], ['keep', 'כמו בקובץ'], ['remove', 'בלי']])}${sel('orientation', 'עמודים רחבים', s.orientation, [['uniform', 'הכול לאורך'], ['match', 'לרוחב']])}${sel('oversize', 'עמודים גדולים מ־A4', s.oversize, [['fit', 'להקטין'], ['keep', 'להשאיר']])}${on ? num('n.size', 'גודל המספר', n.size, 6, 36) + num('n.offset', 'מרחק מהתחתית, במ״מ', n.offset, 4, 40) + (n.position !== 'center' ? num('n.side', 'מרחק מהצד, במ״מ', n.side, 5, 50) : '') + sw('n.whiteBox', 'רקע לבן למספר', n.whiteBox) : ''}<button class="line" data-x="reset"><span>חזרה לברירת המחדל</span></button></details>`;
+  return grp('מספרי עמודים', sel('n.scope', 'על אילו עמודים', n.scope, [['all', 'כל העמודים'], ['except_main', 'רק הנספחים'], ['none', 'בלי מספרים']]) + (on ? seg('n.position', 'מקום בדף', n.position, [['right', 'ימין'], ['center', 'מרכז'], ['left', 'שמאל']]) + seg('n.style', 'איך זה ייראה', n.style, [['number', '7'], ['of_total', '7 מתוך 17']]) : ''))
+    + grp('נספחים', seg('labels', 'סימון הנספחים', s.labels, [['numeric', '1, 2'], ['hebrew', 'א, ב'], ['roman', 'i, ii']]) + seg('font', 'גופן', s.font, [['david', 'דוד'], ['frank', 'פרנק רוהל']]), 'הגופן של עמוד הפתיחה, המפתח והדפים שלפני הנספחים. הקבצים שלך לא משתנים.')
+    + grp('גודל הקובץ', sel('compression', 'הקטנת סריקות', s.compression, [['none', 'בלי'], ['light', 'מעט'], ['recommended', 'בינוני'], ['high', 'הרבה']]), 'סריקות ותמונות יתפסו פחות מקום. ככל שמקטינים יותר, הן פחות חדות.')
+    + grp('', `<details class="fold" ${foldOpen ? 'open' : ''}><summary>אפשרויות נוספות${ico('fold', 20)}</summary>${sel('filenameDate', 'תאריך שמופיע בשם קובץ', s.filenameDate, [['dd.mm.yyyy', '05.10.2026'], ['d.m.yyyy', '5.10.2026'], ['long', '5 באוקטובר 2026'], ['keep', 'כמו שהוא'], ['remove', 'להסיר']])}${sel('orientation', 'עמודים לרוחב', s.orientation, [['uniform', 'לסובב לאורך'], ['match', 'להשאיר לרוחב']])}${sel('oversize', 'עמודים גדולים מ־A4', s.oversize, [['fit', 'להקטין'], ['keep', 'להשאיר']])}${on ? num('n.size', 'גודל המספר', n.size, 6, 36) + num('n.offset', 'מרחק מתחתית הדף, במ״מ', n.offset, 4, 40) + (n.position !== 'center' ? num('n.side', 'מרחק מצד הדף, במ״מ', n.side, 5, 50) : '') + sw('n.whiteBox', 'רקע לבן מאחורי המספר', n.whiteBox) : ''}</details>`).replace('class="g"', 'class="g" style="margin-top:22px"') + grp('', '<button class="add" data-x="reset">חזרה לברירת המחדל</button>').replace('class="g"', 'class="g" style="margin-top:22px"');
 }
-let foldOpen = false;
 function set(k, v) {
   if (k === 'sign') { const a = at === 'main' ? p.main : p.annexes[at]; if (!v) a.signature = null; else if (p.signatureImage) a.signature = { page: 'last', corner: 'right', width: 40, offset: 20 }; else { detail(at); return sigPic(); } }
   else if (k.startsWith('sig.')) { const a = at === 'main' ? p.main : p.annexes[at]; a.signature[k.slice(4)] = k === 'sig.page' ? (v === 'n' ? '1' : String(v)) : v; }
   else { if (k.startsWith('n.')) p.settings.numbering[k.slice(2)] = v; else p.settings[k] = v; api.setPref('annex', p.settings); }
-  soon(); detail(at);
+  soon(); at == null ? draw() : detail(at);
 }
 const sigPic = () => api.choose('image/*', false, async ([f]) => { try { const i = await bitmap(f), c = document.createElement('canvas'), z = Math.min(1, 1200 / i.width); c.width = Math.round(i.width * z); c.height = Math.round(i.height * z); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); p.signatureImage = await A.sign(new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/png'))).arrayBuffer())); const a = at === 'main' ? p.main : p.annexes[at]; a.signature ||= { page: 'last', corner: 'right', width: 40, offset: 20 }; look(); soon(); detail(at); } catch (e) { console.error(e); note(BAD.image); } });
 function look() { if (shot) URL.revokeObjectURL(shot); shot = p.signatureImage ? URL.createObjectURL(new Blob([p.signatureImage.bytes], { type: 'image/png' })) : ''; }
@@ -123,12 +132,12 @@ export const back = () => { if (at != null) { close(); return true; } return fal
 const ACCEPT = '.pdf,.docx,image/*,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const ACT = {
   home: () => api.home(), settings: () => detail('settings'), close,
-  more: () => menu(p.title || 'כתב טענות', [['new', 'כתב טענות חדש'], ['blank', 'נספח בלי קובץ'], ['del', 'מחיקה', 'danger']], async (v) => {
+  more: () => menu(p.title || 'מסמך עם נספחים', [['new', 'מסמך חדש'], ['blank', 'נספח בלי קובץ'], ['del', 'מחיקת המסמך', 'danger']], async (v) => {
     if (v === 'new') { await save(); open(api, null); } if (v === 'blank') { p.annexes.push(annexOf(null)); soon(); draw(); detail(p.annexes.length - 1); }
-    if (v === 'del') menu('למחוק את כתב הטענות ואת הנספחים מהאפליקציה?', [['y', 'מחיקה', 'danger']], async () => { await remove(p.id); api.home(); note('נמחק'); });
+    if (v === 'del') menu('למחוק את המסמך ואת הנספחים מהאפליקציה?', [['y', 'מחיקה', 'danger']], async () => { await remove(p.id); api.home(); note('נמחק'); });
   }),
-  cover: () => { if (!p.cover.length) p.cover = [28, 20, 20].map((size, i) => ({ text: '', size, bold: !i, align: 'center' })); detail('cover'); },
-  main: () => { look(); detail('main'); }, annex: (d) => { look(); detail(+d.i); }, index: () => { if (p.settings.index) return detail('settings'); p.settings.index = true; soon(); draw(); },
+  style: (d) => { styled = styled === +d.i ? -1 : +d.i; detail(at); }, cover: () => { styled = -1; if (!p.cover.length) p.cover = [28, 20, 20].map((size, i) => ({ text: '', size, bold: !i, align: 'center' })); detail('cover'); },
+  main: () => { look(); detail('main'); }, annex: (d) => { look(); detail(+d.i); },
   addmain: () => api.choose(ACCEPT, true, toMain), add: () => api.choose(ACCEPT, true, toAnnexes),
   addfile: () => { const a = at === 'main' ? p.main : p.annexes[at]; api.choose(ACCEPT, true, (l) => takeAll(l, (r) => { a.files.push(r); if (a !== p.main) a.title ||= A.title(r.name, p.settings.filenameDate); })); },
   del: () => { const i = at; menu(`למחוק את נספח ${labelOf(i)}?`, [['y', 'מחיקה', 'danger']], () => { p.annexes.splice(i, 1); close(); }); },
@@ -136,7 +145,7 @@ const ACT = {
   fup: (d) => { const l = (at === 'main' ? p.main : p.annexes[at]).files, i = +d.i; [l[i - 1], l[i]] = [l[i], l[i - 1]]; soon(); detail(at); }, foff: (d) => { (at === 'main' ? p.main : p.annexes[at]).files.splice(+d.i, 1); soon(); detail(at); },
   sigpic: sigPic, seg: (d) => set(d.k, d.v), reset: () => { p.settings = structuredClone(A.defaults); api.setPref('annex', null); soon(); detail(at); },
   size: (d) => { p.cover[d.i].size = +d.v; soon(); detail(at); }, bold: (d) => { p.cover[d.i].bold = !p.cover[d.i].bold; soon(); detail(at); }, align: (d) => { const c = p.cover[d.i]; c.align = { center: 'right', right: 'left', left: 'center' }[c.align]; soon(); detail(at); },
-  offline: (d) => { p.cover.splice(+d.i, 1); soon(); detail(at); }, newline: () => { p.cover.push({ text: '', size: 20, bold: false, align: 'center' }); detail(at); $('part').querySelector('.cov:last-of-type input')?.focus(); },
+  offline: (d) => { p.cover.splice(+d.i, 1); styled = -1; soon(); detail(at); }, newline: () => { p.cover.push({ text: '', size: 20, bold: false, align: 'center' }); detail(at); [...$('part').querySelectorAll('[data-c]')].at(-1)?.focus(); },
   async make() { const none = p.annexes.filter((a) => !a.files.length).length; await save(); if (none) note(none === 1 ? 'לנספח אחד אין קובץ' : `ל־${none} נספחים אין קובץ`); making = { p: 0 }; progress(making); api.queue(p.id, p.title || 'כתב טענות'); }, halt: () => making && api.halt(making.id),
 };
 for (const id of ['annex', 'part']) {
@@ -151,7 +160,7 @@ const shift = (i, to) => { if (to < 0 || to >= p.annexes.length || i === to) ret
 $('annex').addEventListener('keydown', (e) => { const g = e.target.closest('.grip'), d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!g || !d) return; e.preventDefault(); const i = +g.dataset.i; if (shift(i, i + d)) { draw(); $('annexes').querySelectorAll('.grip')[i + d].focus(); } });
 $('annex').addEventListener('pointerdown', (e) => {
   const g = e.target.closest('.grip'); if (!g || e.button) return; e.preventDefault();
-  const from = +g.dataset.i, rows = [...$('annexes').children], me = rows[from], sc = $('asc'), gap = 8, h = me.offsetHeight + gap, mid = rows.map((r) => r.offsetTop + r.offsetHeight / 2), y0 = e.clientY, s0 = sc.scrollTop; let to = from, y = y0, raf;
+  const from = +g.dataset.i, rows = [...$('annexes').children], me = rows[from], sc = $('asc'), gap = 0, h = me.offsetHeight + gap, mid = rows.map((r) => r.offsetTop + r.offsetHeight / 2), y0 = e.clientY, s0 = sc.scrollTop; let to = from, y = y0, raf;
   g.setPointerCapture(e.pointerId); me.classList.add('lift');
   const place = () => {
     const box = sc.getBoundingClientRect(), edge = y < box.top + 70 ? -1 : y > box.bottom - 70 ? 1 : 0; if (edge) sc.scrollTop += edge * 7;

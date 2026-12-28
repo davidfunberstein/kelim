@@ -4,12 +4,12 @@ import { RUN, probe, guess, soundRates, keepsSize } from './media.js';
 import { pickPages, words } from './pick-pages.js';
 import * as annex from './annex.js';
 import { talk } from './talk.js';
-const VERSION = '3.1', $ = (i) => document.getElementById(i), phone = window.Phone || null;
+const VERSION = '3.2', $ = (i) => document.getElementById(i), phone = window.Phone || null;
 const iphone = /^(iPhone|iPad|iPod)/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const svg = (d, size = 24, w = 1.75) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const ICON = { back: 'M9 5l7 7-7 7', save: 'M12 4v11M7 10l5 5 5-5M5 20h14', share: 'M12 15V4M8 7.5L12 3.5l4 4M7 11H5v9h14v-9h-2', more: 'M12 5.5v.01M12 12v.01M12 18.5v.01', stop: 'M7 7h10v10H7z', x: 'M6 6l12 12M18 6L6 18', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', plus: 'M12 5v14M5 12h14', fold: 'M7 10l5 5 5-5',
+const ICON = { back: 'M9 5l7 7-7 7', save: 'M12 4v11M7 10l5 5 5-5M5 20h14', share: 'M12 15V4M8 7.5L12 3.5l4 4M7 11H5v9h14v-9h-2', more: 'M5.5 12v.01M12 12v.01M18.5 12v.01', stop: 'M7 7h10v10H7z', x: 'M6 6l12 12M18 6L6 18', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', plus: 'M12 5v14M5 12h14', fold: 'M7 10l5 5 5-5',
   cam: 'M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4', mic: 'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3', conv: 'M7 4L3.5 7.5L7 11M3.5 7.5H17a3.5 3.5 0 0 1 3.5 3.5M17 20l3.5-3.5L17 13M20.5 16.5H7A3.5 3.5 0 0 1 3.5 13', small: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', talk: 'M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5', annex: 'M7 4h9l4 4v9H7zM16 4v4h4M4 8v12h11', cover: 'M6 3h12v18H6zM9.5 8h5M10.5 11h3', list: 'M4 7h11M4 12h11M4 17h11M19 7v.01M19 12v.01M19 17v.01', pdf: 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5', go: 'M15 5l-7 7 7 7' };
 const RED = ['#43201F', '#FF9C8F'], BLUE = ['#1C2C4E', '#9DBBFF'], VIOLET = ['#30264A', '#C6AEFF'], GREY = ['#2C2C33', '#C4C4CC'], GREEN = ['#173A2C', '#7FDDB0'], TEAL = ['#143230', '#5EEAD4'], PINK = ['#3A1C2D', '#F9A8D4'], GOLD = ['#3B2F13', '#FCD34D'];
 const COLOR = { pdf: RED, docx: BLUE, md: VIOLET, txt: GREY, html: GREY, csv: GREEN, xlsx: GREEN, pptx: ['#432A18', '#FDA47A'], zip: GOLD };
@@ -50,7 +50,7 @@ let noteT;
 function note(s) { const n = $('note'); n.textContent = s; n.className = $('make').hidden ? '' : 'top-note'; n.hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { n.hidden = true; }, 3800); }
 function show(id) { if (id === 'home' && !$('make').hidden) $('note').hidden = true; for (const s of ['home', 'make', 'view', 'settings', 'annex']) $(s).hidden = s !== id; if (id !== 'annex') { $('part').hidden = true; annex.leave(); } if (id !== 'view') stopView(); }
 function menu(title, list, fn, lines = []) {
-  const d = $('ask'); d.innerHTML = `<h2 dir="auto">${esc(title)}</h2>${lines.map((t) => `<p>${esc(t)}</p>`).join('')}<div class="menu">${list.map(([v, t, c]) => `<button data-v="${v}" class="${c || ''}">${esc(t)}</button>`).join('')}<button data-v="">${list.length ? 'ביטול' : 'סגירה'}</button></div>`;
+  const d = $('ask'); d.className = 'act'; d.innerHTML = `<div class="card2"><h2 dir="auto">${esc(title)}</h2>${lines.map((t) => `<p>${esc(t)}</p>`).join('')}${list.map(([v, t, c]) => `<button data-v="${v}" class="${c || ''}">${esc(t)}</button>`).join('')}</div><button data-v="">${list.length ? 'ביטול' : 'סגירה'}</button>`;
   d.onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b && e.target !== d) return; d.close(); if (b && b.dataset.v) fn(b.dataset.v); }; d.showModal();
 }
 // ---- the list ----
@@ -69,7 +69,7 @@ function rowRec(r) {
   const side = r.active ? btn('tstop', 'stop', 'עצירה: ' + r.title, r.id) : r.has ? btn('tmenu', 'more', 'אפשרויות: ' + r.title, r.id) : r.empty ? btn('tmenu', 'more', 'אפשרויות: ' + r.title, r.id) : `<button data-do="trun" data-id="${esc(r.id)}" class="go">תמלול</button>`;
   return `<div class="rec"><button class="open" data-do="topen" data-id="${esc(r.id)}">${tile(svg(k[2], 20), k)}<span class="info"><span class="name">${esc(r.title)}</span><span class="state">${r.dot ? `<i style="background:${esc(r.dot)}"></i>` : ''}<span>${esc(r.status)}</span></span>${r.snip ? `<span class="hit">${esc(r.snip)}</span>` : ''}${bar}</span></button>${side}</div>`;
 }
-const rowAnnex = (r) => `<div class="rec"><button class="open" data-do="aopen" data-id="${r.id}">${tile(svg(ICON.annex, 20), ['#1E2A4A', '#D9E4FF'])}<span class="info"><span class="name">${esc(r.title || 'כתב טענות')}</span><span class="state"><span>${r.annexes ? (r.annexes === 1 ? 'נספח אחד' : r.annexes + ' נספחים') : 'בלי נספחים'}, ${when(r.at)}</span></span></span></button>${btn('amenu', 'more', 'אפשרויות: ' + (r.title || 'כתב טענות'), r.id)}</div>`;
+const rowAnnex = (r) => `<div class="rec"><button class="open" data-do="aopen" data-id="${r.id}">${tile(svg(ICON.annex, 20), ['#1E2A4A', '#D9E4FF'])}<span class="info"><span class="name">${esc(r.title || 'מסמך עם נספחים')}</span><span class="state"><span>${r.annexes ? (r.annexes === 1 ? 'נספח אחד' : r.annexes + ' נספחים') : 'בלי נספחים'}, ${when(r.at)}</span></span></span></button>${btn('amenu', 'more', 'אפשרויות: ' + (r.title || 'מסמך עם נספחים'), r.id)}</div>`;
 function home() {
   const q = query.trim().toLowerCase(), all = items.length + recs.length + projects.length, l = [...items.filter((r) => !q || r.name.toLowerCase().includes(q)), ...projects.filter((r) => !q || r.title.toLowerCase().includes(q)), ...recs].sort((a, b) => b.at - a.at), fresh = recs.filter((r) => r.fresh).length;
   const rows = (q ? '' : [...jobs].reverse().map((j) => `<div class="rec" id="j${j.id}"><div class="open">${j.to === 'small' ? tile(svg(ICON.small, 20), BLUE) : badge(outExt(j.to))}<span class="info"><span class="name">${esc(j.title)}</span>${progress(j)}</span></div>${btn(j.err ? 'drop' : 'halt', j.err ? 'x' : 'stop', (j.err ? 'סגירה: ' : 'עצירה: ') + j.title, j.id)}</div>`).join('')) + l.map((r) => (r.kind ? rowRec(r) : 'annexes' in r ? rowAnnex(r) : rowDone(r))).join('');
@@ -77,7 +77,7 @@ function home() {
   const none = q ? '<p class="empty">לא נמצא קובץ מתאים</p>' : `<p class="empty">בוחרים קובץ, ואז מה לעשות איתו: לתמלל, להקטין או להמיר.<br>הקבצים לא יוצאים מהטלפון.</p>`;
   if (!$('rows')) $('home').innerHTML = `<div class="top"><h2 style="flex:1">ארגז כלים</h2><button class="tool" data-do="annex">${svg(ICON.annex, 20)}נספחים</button><button class="icon" data-do="settings" aria-label="הגדרות">${svg(ICON.gear)}</button></div><input id="q" type="search" placeholder="חיפוש בשמות ובתמלולים" aria-label="חיפוש" autocomplete="off"><div id="rows" class="scroll"></div><div class="float"><button class="round" data-do="cam" aria-label="צילום מסמך">${svg(ICON.cam)}</button><button class="pill main" data-do="pick">${svg(ICON.plus, 22, 2)}בחירת קבצים</button>${talk.record ? `<button class="round" data-do="mic" aria-label="הקלטה">${svg(ICON.mic)}</button>` : ''}</div>`;
   $('q').hidden = all < 6 && !query;
-  $('rows').innerHTML = add + (fresh > 1 && !q ? `<button class="link" data-do="tall" style="align-self:start">תמלול כל ${fresh} ההקלטות החדשות</button>` : '') + (rows || none);
+  $('rows').innerHTML = add + (fresh > 1 && !q ? `<button class="link" data-do="tall" style="align-self:start">תמלול כל ${fresh} ההקלטות החדשות</button>` : '') + (rows ? `<div class="list">${rows}</div>` : none);
 }
 function tick(j) { if (j.to === 'annex') annex.progress(j); const e = $('j' + j.id), i = e && e.querySelector('.bar i'); if (!i) return; i.style.width = Math.max(3, j.p * 100) + '%'; e.querySelector('.state span').textContent = line(j); i.parentNode.setAttribute('aria-valuenow', Math.round(j.p * 100)); }
 /** Recordings live apart, in the transcription part; it says when something changed. */
@@ -170,7 +170,7 @@ function talkBody() {
 const MODE = { talk: ['תמלול', 'talk'], small: ['הקטנה', 'small'], conv: ['המרה', 'conv'], annex: ['נספחים', 'annex'] };
 function annexBody() {
   const l = projects.slice(0, 4), n = chosen.length;
-  return `<p class="say">כתב הטענות והנספחים נכנסים לקובץ PDF אחד, עם מפתח, דף לכל נספח ומספרי עמודים.</p>${l.length ? `<div class="lab">לאן לצרף</div><div class="chips">${[{ id: '', title: 'מסמך חדש' }, ...l].map((r) => `<button data-do="into" data-id="${r.id}" aria-pressed="${(opts.into || '') === r.id}"><span class="clip">${esc(r.title || 'כתב טענות')}</span></button>`).join('')}</div>` : ''}${opts.into ? '' : `<div class="opts">${sw('first', n > 1 ? 'הקובץ הראשון הוא כתב הטענות' : 'הקובץ הזה הוא כתב הטענות')}</div>`}`;
+  return `<p class="say">מחברים את המסמך הראשי ואת הנספחים לקובץ PDF אחד, מסודר וממוספר.</p>${l.length ? `<div class="lab">איפה לשמור</div><div class="chips">${[{ id: '', title: 'מסמך חדש' }, ...l].map((r) => `<button data-do="into" data-id="${r.id}" aria-pressed="${(opts.into || '') === r.id}"><span class="clip">${esc(r.title || 'מסמך עם נספחים')}</span></button>`).join('')}</div>` : ''}${opts.into ? '' : `<div class="opts">${sw('first', n > 1 ? 'הקובץ הראשון הוא המסמך הראשי' : 'זה המסמך הראשי')}</div>`}`;
 }
 function foot() {
   const n = chosen.length, what = n > 1 ? `${n} קבצים` : KINDNAME[kindOf(chosen[0])]; let a = '', b = '', ok = true;
@@ -178,7 +178,7 @@ function foot() {
   else if (mode === 'annex') { a = opts.into ? `${what} ${n > 1 ? 'יצורפו' : 'יצורף'}` : 'מסמך חדש'; b = what; }
   else if (mode === 'small') { const e = opts.sample && canTry() ? 0 : expected(opts.level); a = every('other', 'text') ? `${what} ל־ZIP` : opts.level === 'size' ? `עד ${opts.mb || '?'} מגה${n > 1 ? ' לכל קובץ' : ''}` : LEVELS[opts.level][0]; b = e && e < total() * 0.97 ? `${mb(total())} ← כ־${mb(e)}` : chosen.some((f) => f.cut) ? 'רק העמודים שנבחרו' : mb(total()); }
   else { ok = talk.state().ready; a = ok ? 'מוכן לתמלול' : 'צריך להוריד את המודל'; b = facts[0] && facts[0].dur ? `אורך ${long(facts.reduce((s, f) => s + (f ? f.dur : 0), 0))}` : ''; }
-  return `<div class="sum"><b>${esc(a)}</b>${esc(b)}</div><button class="pill main" data-do="go" ${ok ? '' : 'disabled'}>${svg(ICON[MODE[mode][1]], 20, 2)}${MODE[mode][0]}</button>`;
+  return `<div class="sum"><b>${esc(a)}</b>${esc(b)}</div><button class="pill main" data-do="go" ${ok ? '' : 'disabled'}>${mode === 'annex' ? 'המשך' : svg(ICON[MODE[mode][1]], 20, 2) + MODE[mode][0]}</button>`;
 }
 function make() {
   if (!chosen.length) return; const many = chosen.length > 1, y = $('msc')?.scrollTop || 0, m = modes(), more = many && ((pick === 'pdf' && mode === 'conv' && opts.one) || mode === 'annex');
@@ -276,7 +276,7 @@ function options(r) {
     if (v === 'again') begin([await fileOf(r)]);
     if (v === 'view') hand(r, 'view');
     if (v === 'del') menu('למחוק את הקובץ מהאפליקציה?', [['y', 'מחיקה', 'danger']], () => gone(r));
-    if (v === 'name') { const d = $('ask'); d.innerHTML = `<h2>שם הקובץ</h2><div class="one"><input class="field" id="nm" value="${esc(base(r.name))}" aria-label="שם הקובץ"></div><div class="two"><button class="main" data-v="ok">שמירה</button><button data-v="">ביטול</button></div>`; d.onclick = async (e) => { const b = e.target.closest('[data-v]'); if (!b) return; const n = $('nm').value.replace(/[\\/:*?"<>|\x00-\x1f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 80); d.close(); if (b.dataset.v && n) { r.name = n + '.' + ext(r.name); await store('meta', 'readwrite', (t) => t.objectStore('meta').put(meta(r))); home(); open(r); } }; d.showModal(); }
+    if (v === 'name') { const d = $('ask'); d.className = 'alert'; d.innerHTML = `<h2>שם הקובץ</h2><div class="one"><input class="field" id="nm" value="${esc(base(r.name))}" aria-label="שם הקובץ"></div><div class="two"><button class="main" data-v="ok">שמירה</button><button data-v="">ביטול</button></div>`; d.onclick = async (e) => { const b = e.target.closest('[data-v]'); if (!b) return; const n = $('nm').value.replace(/[\\/:*?"<>|\x00-\x1f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 80); d.close(); if (b.dataset.v && n) { r.name = n + '.' + ext(r.name); await store('meta', 'readwrite', (t) => t.objectStore('meta').put(meta(r))); home(); open(r); } }; d.showModal(); }
   });
 }
 function recMenu(id) {
@@ -291,12 +291,11 @@ function recMenu(id) {
 const LICENCES = `FFmpeg core (GPL 2.0), Ghostscript (AGPL 3.0), Mediabunny (MPL 2.0), pdf-lib, fontkit, bidi-js, fflate, JSZip, docx, docx-preview, mammoth, turndown, marked (MIT ו־BSD), PDF.js ו־Tesseract.js (Apache 2.0). הגופנים Heebo, Arimo, Tinos, Cousine, David Libre ו־Frank Ruhl Libre ברישיון OFL. רישיונות התמלול מופיעים בהגדרות התמלול.`;
 function settings() {
   const used = items.reduce((n, r) => n + r.size, 0), go = svg(ICON.go, 20);
-  $('settings').innerHTML = `<header><button class="icon" data-do="home" aria-label="חזרה">${svg(ICON.back)}</button><div class="t"><h1>הגדרות</h1></div></header><div class="scroll"><div class="lines">
-${talk.settings ? `<button class="line" data-do="tset"><span>תמלול</span>${go}</button>` : ''}
-${items.length ? `<button class="line" data-do="clear"><span>מחיקת הקבצים השמורים</span><span class="val">${mb(used)}</span></button>` : ''}
-<button class="line" data-do="lic"><span>רישיונות</span>${go}</button>
-<a class="line" href="tel:0504458854"><span>דוד פונברשטיין, המפתח</span><bdi class="val">050-4458854</bdi></a>
-<p class="end">הכול נעשה בטלפון. הקבצים לא נשלחים לשום מקום.<br>גרסה ${VERSION}</p></div></div>`;
+  const row = (act, t, v = '') => `<button class="line" data-do="${act}"><span>${t}</span><span class="val"><span>${v}</span>${go}</span></button>`;
+  $('settings').innerHTML = `<header><button class="icon" data-do="home" aria-label="חזרה">${svg(ICON.back)}</button><div class="t"></div></header><div class="scroll"><div class="gl"><h1 class="big1">הגדרות</h1>
+<div class="g" style="margin-top:10px">${talk.settings ? row('tset', 'תמלול') : ''}${items.length ? row('clear', 'מחיקת הקבצים השמורים', mb(used)) : ''}</div>
+<h2 class="gh">המפתח</h2><div class="g"><a class="line" href="tel:0504458854"><span>דוד פונברשטיין</span><bdi class="val">050-4458854</bdi></a></div><h2 class="gh">מידע</h2><div class="g">${row('lic', 'רישיונות')}<div class="line"><span>גרסה</span><span class="val">${VERSION}</span></div></div>
+<p class="gf">הכול נעשה בטלפון. הקבצים לא נשלחים לשום מקום.</p></div></div>`;
   show('settings');
 }
 const byId = (id) => items.find((r) => r.id === id), move = (i, d) => { [chosen[i], chosen[i + d]] = [chosen[i + d], chosen[i]];[facts[i], facts[i + d]] = [facts[i + d], facts[i]]; make(); };
@@ -305,8 +304,8 @@ const ACT = {
   home: () => { chosen = []; pick = mode = ''; quit(); home(); show('home'); loadProjects().then(home); }, settings, open: (id) => open(byId(id)), share: (id) => share(byId(id)), save: (id) => save(byId(id)), menu: (id) => options(byId(id)),
   topen: (id) => talk.open(id), trun: (id) => (talk.state().ready ? talk.run(id) : askModel()), tstop: (id) => talk.stop(id), tmenu: recMenu, tall: () => (talk.state().ready ? recs.filter((r) => r.fresh).reverse().forEach((r) => talk.run(r.id)) : askModel()), tset: () => talk.settings(), model: () => { talk.download(); setTimeout(make, 100); },
   up: (i) => move(+i, -1), down: (i) => move(+i, 1), off: (i) => { chosen.splice(+i, 1); chosen.length ? setup(true) : ACT.home(); },
-  annex: () => { const l = projects.slice(0, 5); if (!l.length) return annex.open(host, null); menu('נספחים', [['new', 'כתב טענות חדש'], ...l.map((r) => [r.id, r.title || 'כתב טענות'])], (v) => annex.open(host, v === 'new' ? null : v)); },
-  aopen: (id) => annex.open(host, id), amenu: (id) => { const r = projects.find((x) => x.id === id); menu(r.title || 'כתב טענות', [['open', 'פתיחה'], ['del', 'מחיקה', 'danger']], (v) => (v === 'open' ? annex.open(host, id) : menu('למחוק את כתב הטענות ואת הנספחים מהאפליקציה?', [['y', 'מחיקה', 'danger']], async () => { await annex.remove(id); await loadProjects(); home(); note('נמחק'); }))); }, into: (id) => { opts.into = id; make(); },
+  annex: () => { const l = projects.slice(0, 5); if (!l.length) return annex.open(host, null); menu('נספחים', [['new', 'מסמך חדש'], ...l.map((r) => [r.id, r.title || 'מסמך עם נספחים'])], (v) => annex.open(host, v === 'new' ? null : v)); },
+  aopen: (id) => annex.open(host, id), amenu: (id) => { const r = projects.find((x) => x.id === id); menu(r.title || 'מסמך עם נספחים', [['open', 'פתיחה'], ['del', 'מחיקה', 'danger']], (v) => (v === 'open' ? annex.open(host, id) : menu('למחוק את המסמך ואת הנספחים מהאפליקציה?', [['y', 'מחיקה', 'danger']], async () => { await annex.remove(id); await loadProjects(); home(); note('נמחק'); }))); }, into: (id) => { opts.into = id; make(); },
   async cut(i) {
     const f = chosen[+i]; if (busy && ext(f.name) === 'docx') return note('אפשר לבחור עמודים אחרי שהעבודה הנוכחית תסתיים'); if (ext(f.name) === 'docx' && !f.laid) note('פותח את המסמך');
     try { const b = ext(f.name) === 'docx' ? (f.laid ||= await asPdf(f)) : new Uint8Array(await f.arrayBuffer()); $('note').hidden = true; const v = await pickPages(b.slice(), f.cut, f.name, { svg, ICON, esc }); if (v == null) return; f.cut = v; if (v && chosen.length === 1) opts.a4 = false; quit(); setup(false); } catch (e) { console.error(e); note(WRONG[e.message] || WRONG['bad-pdf']); }

@@ -168,7 +168,7 @@ export async function cut(bytes, name, spec) {
   let src; try { src = await PDFLib.PDFDocument.load(bytes); } catch (e) { throw new Error(/encrypt/i.test(e.message) ? 'locked' : 'bad-pdf'); }
   const l = range(spec, src.getPageCount()); if (!l) throw new Error('bad-range');
   const d = await PDFLib.PDFDocument.create(); (await d.copyPages(src, l)).forEach((p) => d.addPage(p));
-  return new File([await d.save()], `${base(name)} עמודים ${spec.trim().replace(/[,\s]+/g, ' ')}.pdf`, { type: MIME.pdf });
+  return new File([await d.save()], `${base(name)} ${/^\d+$/.test(spec.trim()) ? 'עמוד' : 'עמודים'} ${spec.trim().replace(/[,\s]+/g, ' ')}.pdf`, { type: MIME.pdf });
 }
 /** How big pictures become in each format: the first one is really made. */
 export async function pictureSizes(files, to) {
