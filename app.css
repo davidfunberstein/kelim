@@ -168,8 +168,6 @@ button:disabled{cursor:default}
 .fold{border:0;background:none;padding:0;border-radius:0}
 .fold summary{min-height:60px;font-size:17px;color:var(--text)}
 .big{padding:14px 0 0}.big .field{font-size:17px;height:50px;border-color:var(--line)}
-.tool{display:flex;align-items:center;gap:7px;min-height:48px;padding:0 12px;background:none;color:var(--accent);font-size:16px}
-.top .tool+.icon{margin-left:-6px}
 /* sizes under the formats, choosing pages */
 .kinds small{font-size:12px;line-height:15px;margin-top:-5px;color:#30D158;font-variant-numeric:tabular-nums;white-space:nowrap}
 .kinds small.more{color:var(--dim)}
@@ -220,7 +218,7 @@ button:disabled{cursor:default}
 .g .fold summary{min-height:50px;padding:0 16px}.g .fold>*{position:relative}.g .fold summary svg{color:#5A5A5F}
 .end{text-align:center}
 /* bar at the top */
-header .icon,.top .icon,.tool{color:var(--accent)}
+header .icon,.top .icon{color:var(--accent)}
 header .t{text-align:center}header .t:last-child{padding-left:52px}header h1{font-size:17px;line-height:24px}#view h1,#view header .meta{text-align:center!important}
 .nav{justify-content:space-between}.nav .bk{display:flex;align-items:center;gap:2px;background:none;color:var(--accent);font-size:17px;font-weight:400;padding:0 6px}
 .top h2{font-size:34px;font-weight:700;line-height:48px;letter-spacing:-.2px}
@@ -279,3 +277,5 @@ dialog::backdrop{background:#0009}
 .in .mini{margin-left:-10px;font-weight:400}
 .g .files{background:none}.g .files .rec>div{margin-right:16px}
 .wrap{grid-template-columns:minmax(0,1fr)}bdi.val{flex:none;max-width:none;white-space:nowrap}
+.entry{flex:none;display:flex;align-items:center;gap:12px;margin:4px 16px 12px;padding:0 10px 0 14px;min-height:58px;background:var(--panel);border-radius:12px;font-size:17px;font-weight:500;text-align:right}.entry span:nth-of-type(2){flex:1}.entry>svg{color:#5A5A5F}
+.acts{display:flex}
