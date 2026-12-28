@@ -14,7 +14,8 @@ const ico = (k, s = 24, w = 1.75) => svg(I[k] || api.ICONS[k], s, w);
 const db = new Promise((r, j) => { const q = indexedDB.open('annexes', 1); q.onupgradeneeded = () => { q.result.createObjectStore('projects', { keyPath: 'id' }); q.result.createObjectStore('files'); }; q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); });
 const tx = async (names, mode, fn) => { const t = (await db).transaction(names, mode), q = fn(t); return new Promise((r, j) => { t.oncomplete = () => r(q && q.result); t.onerror = t.onabort = () => j(t.error || new Error('full')); }); };
 const all = () => tx('projects', 'readonly', (t) => t.objectStore('projects').getAll());
-export const list = async () => (await all()).map((x) => ({ id: x.id, title: x.title, at: x.at, annexes: x.annexes.length, main: x.main.files.length }));
+/** One without a name is called after its first annex. */
+export const list = async () => (await all()).sort((a, b) => b.at - a.at).map((x) => ({ id: x.id, title: x.title.trim() || x.annexes.find((a) => a.title.trim())?.title || 'כתב טענות', at: x.at, annexes: x.annexes.length, main: x.main.files.length }));
 async function save() { clearTimeout(saving); saving = 0; if (p) { p.at = Date.now(); const q = structuredClone(p); await tx('projects', 'readwrite', (t) => t.objectStore('projects').put(q)).catch(() => note('אין מקום לשמור בטלפון')); } }
 const soon = () => { clearTimeout(saving); saving = setTimeout(save, 400); };
 /** Files that no project uses any more are deleted. */
@@ -57,9 +58,19 @@ export async function open(host, id, files = [], first = true) {
   if (!files.length) return; const l = [...files];
   if (!had && first) await toMain([l.shift()]); if (l.length) await toAnnexes(l);
 }
+export const current = () => p && p.id;
 /** One that was opened and left empty is not kept. */
 export const leave = async () => { if (!p) return; const q = p; if (saving) await save(); if (!q.title.trim() && !q.main.files.length && !q.annexes.length && !q.cover.some((c) => c.text.trim()) && !reading) await remove(q.id); };
 
+// ---- everything that was made here before ----
+export async function history(host) {
+  api = host; await leave(); p = null; at = null; $('part').hidden = true; const l = await list(); if (!l.length) return false;
+  $('annex').innerHTML = `<header class="nav"><button class="bk" data-x="home">${ico('back')}חזרה</button></header>
+<div class="scroll" id="asc"><div class="gl"><h1 class="big1">מחולל כתבי טענות</h1><div class="g" style="margin-top:10px"><button class="add" data-x="hnew">${ico('plus', 22, 2)}כתב טענות חדש</button></div>
+<h2 class="gh">היסטוריה</h2><div class="g" id="hist">${l.map((x) => `<div class="part"><button class="pbody" data-x="hopen" data-id="${x.id}"><span class="node">${ico('pdf', 20)}</span><span class="info"><span class="name">${esc(x.title)}</span><span class="psub">${x.annexes ? (x.annexes === 1 ? 'נספח אחד' : x.annexes + ' נספחים') : 'בלי נספחים'}, ${api.when(x.at)}</span></span></button><button class="grip" style="touch-action:auto;cursor:pointer;color:var(--accent)" data-x="hmenu" data-id="${x.id}" aria-label="אפשרויות: ${esc(x.title)}">${ico('more', 22, 3)}</button></div>`).join('')}</div>
+<p class="gf">הכול נשמר לבד. לוחצים כדי להמשיך או לתקן.</p></div></div>`;
+  show('annex'); return true;
+}
 // ---- the screen ----
 const pagesOf = (a) => a.files.reduce((n, f) => n + (f.kind === 'image' ? 1 : (A.pages(f.pages, f.pageCount) || []).length), 0);
 const plan = () => A.plan({ mainPages: pagesOf(p.main), annexes: p.annexes.map((a) => ({ ...a, pageCount: pagesOf(a) })), settings: p.settings, cover: p.cover });
@@ -83,7 +94,7 @@ ${grp('הקובץ שייווצר', `<div class="in"><span>שם</span><input id="
   $('asc').scrollTop = y;
 }
 function foot(g) {
-  if (making) return `<div class="run"><div class="sum"><b>${esc(making.said || 'יוצר את הקובץ')}</b><span class="bar"><i style="width:${Math.max(3, making.p * 100)}%"></i></span></div><button class="icon" data-x="halt" aria-label="עצירה">${ico('stop')}</button></div>`;
+  if (making && (!making.opts || making.opts.id === p.id)) return `<div class="run"><div class="sum"><b>${esc(making.said || 'יוצר את הקובץ')}</b><span class="bar"><i style="width:${Math.max(3, making.p * 100)}%"></i></span></div><button class="icon" data-x="halt" aria-label="עצירה">${ico('stop')}</button></div>`;
   const n = p.annexes.length, ok = p.main.files.length || p.annexes.some((a) => a.files.length); return `<div class="sum">${ok ? words(g.total) + (n ? (n === 1 ? ', נספח אחד' : `, ${n} נספחים`) : '') : ''}</div><button class="pill main" data-x="make" ${ok && !reading ? '' : 'disabled'}>יצירת PDF</button>`;
 }
 /** The work is done in the same queue as everything else; here only how far it got. */
@@ -134,14 +145,16 @@ const sigPic = () => api.choose('image/*', false, async ([f]) => { try { const i
 function look() { if (shot) URL.revokeObjectURL(shot); shot = p.signatureImage ? URL.createObjectURL(new Blob([p.signatureImage.bytes], { type: 'image/png' })) : ''; }
 function close() { at = null; $('part').hidden = true; $('part').textContent = ''; p.cover = p.cover.filter((c) => c.text.trim()); soon(); draw(); }
 /** Android's back button. */
-export const back = () => { if (at != null) { close(); return true; } return false; };
+export const back = () => { if (at != null) { close(); return true; } if (p) { ACT.home(); return true; } return false; };
 
 const ACCEPT = '.pdf,.docx,image/*,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const ACT = {
-  home: () => api.home(), settings: () => detail('settings'), close,
-  more: () => menu(p.title || 'כתב טענות ללא שם', [['new', 'כתב טענות חדש'], ['blank', 'נספח בלי קובץ'], ['del', 'מחיקת כתב הטענות', 'danger']], async (v) => {
+  home: async () => { if (!p || !await history(api)) api.home(); }, hnew: () => open(api, null), hopen: (d) => open(api, d.id),
+  hmenu: (d) => menu('כתב הטענות', [['open', 'פתיחה'], ['del', 'מחיקה', 'danger']], (v) => (v === 'open' ? open(api, d.id) : menu('למחוק את כתב הטענות ואת הנספחים מהאפליקציה?', [['y', 'מחיקה', 'danger']], async () => { await remove(d.id); note('נמחק'); if (!await history(api)) api.home(); }))),
+  settings: () => detail('settings'), close,
+  more: () => menu(p.title || 'כתב טענות', [['new', 'כתב טענות חדש'], ['blank', 'נספח בלי קובץ'], ['del', 'מחיקת כתב הטענות', 'danger']], async (v) => {
     if (v === 'new') { await save(); open(api, null); } if (v === 'blank') { p.annexes.push(annexOf(null)); soon(); draw(); detail(p.annexes.length - 1); }
-    if (v === 'del') menu('למחוק את כתב הטענות ואת הנספחים מהאפליקציה?', [['y', 'מחיקה', 'danger']], async () => { await remove(p.id); api.home(); note('נמחק'); });
+    if (v === 'del') menu('למחוק את כתב הטענות ואת הנספחים מהאפליקציה?', [['y', 'מחיקה', 'danger']], async () => { await remove(p.id); note('נמחק'); if (!await history(api)) api.home(); });
   }),
   style: (d) => { styled = styled === +d.i ? -1 : +d.i; detail(at); }, cover: () => { styled = -1; if (!p.cover.length) p.cover = [28, 20, 20].map((size, i) => ({ text: '', size, bold: !i, align: 'center' })); detail('cover'); },
   main: () => { look(); detail('main'); }, annex: (d) => { look(); detail(+d.i); },
@@ -178,7 +191,7 @@ for (const id of ['annex', 'part']) {
 const shift = (i, to) => { if (to < 0 || to >= p.annexes.length || i === to) return false; p.annexes.splice(to, 0, ...p.annexes.splice(i, 1)); soon(); return true; };
 $('annex').addEventListener('keydown', (e) => { const g = e.target.closest('.grip'), d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!g || !d) return; e.preventDefault(); const i = +g.dataset.i; if (shift(i, i + d)) { draw(); $('annexes').querySelectorAll('.grip')[i + d].focus(); } });
 $('annex').addEventListener('pointerdown', (e) => {
-  const g = e.target.closest('.grip'); if (!g || e.button) return; e.preventDefault();
+  const g = e.target.closest('.grip'); if (!g || !g.dataset.i || e.button) return; e.preventDefault();
   const from = +g.dataset.i, rows = [...$('annexes').children], me = rows[from], sc = $('asc'), gap = 0, h = me.offsetHeight + gap, mid = rows.map((r) => r.offsetTop + r.offsetHeight / 2), y0 = e.clientY, s0 = sc.scrollTop; let to = from, y = y0, raf;
   g.setPointerCapture(e.pointerId); me.classList.add('lift');
   const place = () => {

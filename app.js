@@ -4,7 +4,7 @@ import { RUN, probe, guess, soundRates, keepsSize } from './media.js';
 import { pickPages, words } from './pick-pages.js';
 import * as annex from './annex.js';
 import { talk } from './talk.js';
-const VERSION = '3.4', $ = (i) => document.getElementById(i), phone = window.Phone || null;
+const VERSION = '3.5', $ = (i) => document.getElementById(i), phone = window.Phone || null;
 const iphone = /^(iPhone|iPad|iPod)/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -69,9 +69,9 @@ function rowRec(r) {
   const side = r.active ? btn('tstop', 'stop', 'עצירה: ' + r.title, r.id) : r.has ? btn('tmenu', 'more', 'אפשרויות: ' + r.title, r.id) : r.empty ? btn('tmenu', 'more', 'אפשרויות: ' + r.title, r.id) : `<button data-do="trun" data-id="${esc(r.id)}" class="go">תמלול</button>`;
   return `<div class="rec"><button class="open" data-do="topen" data-id="${esc(r.id)}">${tile(svg(k[2], 20), k)}<span class="info"><span class="name">${esc(r.title)}</span><span class="state">${r.dot ? `<i style="background:${esc(r.dot)}"></i>` : ''}<span>${esc(r.status)}</span></span>${r.snip ? `<span class="hit">${esc(r.snip)}</span>` : ''}${bar}</span></button>${side}</div>`;
 }
-const rowAnnex = (r) => `<div class="rec"><button class="open" data-do="aopen" data-id="${r.id}">${tile(svg(ICON.annex, 20), ['#1E2A4A', '#D9E4FF'])}<span class="info"><span class="name">${esc(r.title || 'כתב טענות ללא שם')}</span><span class="state"><span>${r.annexes ? (r.annexes === 1 ? 'נספח אחד' : r.annexes + ' נספחים') : 'בלי נספחים'}, ${when(r.at)}</span></span></span></button>${btn('amenu', 'more', 'אפשרויות: ' + (r.title || 'כתב טענות ללא שם'), r.id)}</div>`;
+const rowAnnex = (r) => `<div class="rec"><button class="open" data-do="aopen" data-id="${r.id}">${tile(svg(ICON.annex, 20), ['#1E2A4A', '#D9E4FF'])}<span class="info"><span class="name">${esc(r.title || 'כתב טענות')}</span><span class="state"><span>${r.annexes ? (r.annexes === 1 ? 'נספח אחד' : r.annexes + ' נספחים') : 'בלי נספחים'}, ${when(r.at)}</span></span></span></button>${btn('amenu', 'more', 'אפשרויות: ' + (r.title || 'כתב טענות'), r.id)}</div>`;
 function home() {
-  const q = query.trim().toLowerCase(), all = items.length + recs.length + projects.length, l = [...items.filter((r) => !q || r.name.toLowerCase().includes(q)), ...projects.filter((r) => !q || r.title.toLowerCase().includes(q)), ...recs].sort((a, b) => b.at - a.at), fresh = recs.filter((r) => r.fresh).length;
+  const q = query.trim().toLowerCase(), all = items.length + recs.length, l = [...items.filter((r) => !q || r.name.toLowerCase().includes(q)), ...projects.filter((r) => q && r.title.toLowerCase().includes(q)), ...recs].sort((a, b) => b.at - a.at), fresh = recs.filter((r) => r.fresh).length;
   const rows = (q ? '' : [...jobs].reverse().map((j) => `<div class="rec" id="j${j.id}"><div class="open">${j.to === 'small' ? tile(svg(ICON.small, 20), BLUE) : badge(outExt(j.to))}<span class="info"><span class="name">${esc(j.title)}</span>${progress(j)}</span></div>${btn(j.err ? 'drop' : 'halt', j.err ? 'x' : 'stop', (j.err ? 'סגירה: ' : 'עצירה: ') + j.title, j.id)}</div>`).join('')) + l.map((r) => (r.kind ? rowRec(r) : 'annexes' in r ? rowAnnex(r) : rowDone(r))).join('');
   const add = iphone && !installed ? `<div class="card" style="margin-bottom:8px"><h3>כדי שתעבוד בלי אינטרנט</h3><ol class="how"><li>לוחצים על כפתור השיתוף של Safari <span>${svg(ICON.share, 20)}</span></li><li>בוחרים "הוספה למסך הבית"</li><li>פותחים מהסמל החדש</li></ol></div>` : !phone && !iphone && !installed ? '<a class="link" href="android/">יש לי אנדרואיד</a>' : '';
   const none = q ? '<p class="empty">לא נמצא קובץ מתאים</p>' : `<p class="empty">בוחרים קובץ, ואז מה לעשות איתו: לתמלל, להקטין או להמיר.<br>הקבצים לא יוצאים מהטלפון.</p>`;
@@ -170,7 +170,7 @@ function talkBody() {
 const MODE = { talk: ['תמלול', 'talk'], small: ['הקטנה', 'small'], conv: ['המרה', 'conv'], annex: ['כתב טענות', 'annex'] };
 function annexBody() {
   const l = projects.slice(0, 4), n = chosen.length;
-  return `<p class="say">מחברים את כתב הטענות ואת הנספחים לקובץ PDF אחד, מסודר וממוספר.</p>${l.length ? `<div class="lab">איפה לשמור</div><div class="chips">${[{ id: '', title: 'כתב טענות חדש' }, ...l].map((r) => `<button data-do="into" data-id="${r.id}" aria-pressed="${(opts.into || '') === r.id}"><span class="clip">${esc(r.title || 'כתב טענות ללא שם')}</span></button>`).join('')}</div>` : ''}${opts.into ? '' : `<div class="opts">${sw('first', n > 1 ? 'הקובץ הראשון הוא כתב הטענות' : 'זה כתב הטענות עצמו')}</div>`}`;
+  return `<p class="say">מחברים את כתב הטענות ואת הנספחים לקובץ PDF אחד, מסודר וממוספר.</p>${l.length ? `<div class="lab">איפה לשמור</div><div class="chips">${[{ id: '', title: 'כתב טענות חדש' }, ...l].map((r) => `<button data-do="into" data-id="${r.id}" aria-pressed="${(opts.into || '') === r.id}"><span class="clip">${esc(r.title || 'כתב טענות')}</span></button>`).join('')}</div>` : ''}${opts.into ? '' : `<div class="opts">${sw('first', n > 1 ? 'הקובץ הראשון הוא כתב הטענות' : 'זה כתב הטענות עצמו')}</div>`}`;
 }
 function foot() {
   const n = chosen.length, what = n > 1 ? `${n} קבצים` : KINDNAME[kindOf(chosen[0])]; let a = '', b = '', ok = true;
@@ -210,7 +210,7 @@ async function work() {
       for (const o of [...out].reverse()) { const r = { ...o, id: crypto.randomUUID(), at: Date.now(), size: o.blob.size, type: o.blob.type }; delete r.blob; try { await keep(r, o.blob); } catch (e) { console.error(e); throw new Error('full'); } items.unshift(r); }
       if (j.opts.sample) items[0].note = tell(j, out[0]), await store('meta', 'readwrite', (t) => t.objectStore('meta').put(meta(items[0])));
       jobs = jobs.filter((x) => x !== j);
-      if (j.to === 'annex') { annex.progress(null); if (!$('annex').hidden) open(items[0]); }
+      if (j.to === 'annex') { annex.progress(null); if (!$('annex').hidden && annex.current() === j.opts.id) open(items[0]); }
       if (out.left?.length) note(out.left.length === 1 ? `"${out.left[0]}" נשאר כמו שהוא` : `${out.left.length} קבצים נשארו כמו שהם`);
     } catch (e) {
       if (j.to === 'annex') { annex.progress(null); if (!j.off && !$('annex').hidden) note(e.say || WRONG[e.message] || 'יצירת הקובץ נכשלה'); }
@@ -266,8 +266,8 @@ async function open(r) {
 }
 const gone = async (r) => { await store(['meta', 'data'], 'readwrite', (t) => { t.objectStore('meta').delete(r.id); t.objectStore('data').delete(r.id); }); items = items.filter((x) => x !== r); home(); show('home'); note('נמחק'); };
 // ---- pleadings with annexes ----
-const loadProjects = async () => { try { projects = (await annex.list()).sort((a, b) => b.at - a.at); } catch (e) { console.error(e); } };
-const host = { esc, svg, ICONS: ICON, badge, note, menu, show, pref, setPref, script: (n) => script(n), busy: () => busy, home: () => ACT.home(), halt: (id) => ACT.halt(id),
+const loadProjects = async () => { try { projects = await annex.list(); } catch (e) { console.error(e); } };
+const host = { esc, svg, when, ICONS: ICON, badge, note, menu, show, pref, setPref, script: (n) => script(n), busy: () => busy, home: () => ACT.home(), halt: (id) => ACT.halt(id),
   choose(accept, many, fn) { const i = $('extra'); i.accept = accept; i.multiple = many; i.value = ''; i.onchange = () => i.files.length && fn([...i.files]); i.click(); },
   queue(id, title) { jobs = jobs.filter((x) => !(x.err && x.opts.id === id)); jobs.push({ id: Date.now().toString(36) + jobs.length, to: 'annex', files: [], opts: { id }, title, doing: 'יוצר PDF' }); annex.progress(jobs.at(-1)); work(); } };
 const begin = (files, m = '') => { chosen = []; pick = ''; mode = m; opts = { ...START, level: pref('level', 'mid') }; people = 0; return add(files); };
@@ -304,8 +304,8 @@ const ACT = {
   home: () => { chosen = []; pick = mode = ''; quit(); home(); show('home'); annex.leave().then(loadProjects).then(home); }, settings, open: (id) => open(byId(id)), share: (id) => share(byId(id)), save: (id) => save(byId(id)), menu: (id) => options(byId(id)),
   topen: (id) => talk.open(id), trun: (id) => (talk.state().ready ? talk.run(id) : askModel()), tstop: (id) => talk.stop(id), tmenu: recMenu, tall: () => (talk.state().ready ? recs.filter((r) => r.fresh).reverse().forEach((r) => talk.run(r.id)) : askModel()), tset: () => talk.settings(), model: () => { talk.download(); setTimeout(make, 100); },
   up: (i) => move(+i, -1), down: (i) => move(+i, 1), off: (i) => { chosen.splice(+i, 1); chosen.length ? setup(true) : ACT.home(); },
-  annex: () => { const l = projects.slice(0, 5); if (!l.length) return annex.open(host, null); menu('מחולל כתבי טענות', [['new', 'כתב טענות חדש'], ...l.map((r) => [r.id, r.title || 'כתב טענות ללא שם'])], (v) => annex.open(host, v === 'new' ? null : v)); },
-  aopen: (id) => annex.open(host, id), amenu: (id) => { const r = projects.find((x) => x.id === id); menu(r.title || 'כתב טענות ללא שם', [['open', 'פתיחה'], ['del', 'מחיקה', 'danger']], (v) => (v === 'open' ? annex.open(host, id) : menu('למחוק את כתב הטענות ואת הנספחים מהאפליקציה?', [['y', 'מחיקה', 'danger']], async () => { await annex.remove(id); await loadProjects(); home(); note('נמחק'); }))); }, into: (id) => { opts.into = id; make(); },
+  annex: async () => { if (!await annex.history(host)) annex.open(host, null); },
+  aopen: (id) => annex.open(host, id), amenu: (id) => { const r = projects.find((x) => x.id === id); menu(r.title || 'כתב טענות', [['open', 'פתיחה'], ['del', 'מחיקה', 'danger']], (v) => (v === 'open' ? annex.open(host, id) : menu('למחוק את כתב הטענות ואת הנספחים מהאפליקציה?', [['y', 'מחיקה', 'danger']], async () => { await annex.remove(id); await loadProjects(); home(); note('נמחק'); }))); }, into: (id) => { opts.into = id; make(); },
   async cut(i) {
     const f = chosen[+i]; if (busy && ext(f.name) === 'docx') return note('אפשר לבחור עמודים אחרי שהעבודה הנוכחית תסתיים'); if (ext(f.name) === 'docx' && !f.laid) note('פותח את המסמך');
     try { const b = ext(f.name) === 'docx' ? (f.laid ||= await asPdf(f)) : new Uint8Array(await f.arrayBuffer()); $('note').hidden = true; const v = await pickPages(b.slice(), f.cut, f.name, { svg, ICON, esc }); if (v == null) return; f.cut = v; if (v && chosen.length === 1) opts.a4 = false; quit(); setup(false); } catch (e) { console.error(e); note(WRONG[e.message] || WRONG['bad-pdf']); }
